@@ -126,8 +126,9 @@ caused one agent's uncommitted work to be committed by another.
      `src/lib/contracts/error-photo.ts`, kept 180 days;
    - data testers (2026-11-09): on the unlisted `/scan/tester` (invite codes,
      or open to anyone with `TESTER_OPEN=1`, Kirby 2026-11-10), a tester who agreed to photos on the consent screen (one agreement covers
-     taking part and photos; each shot's photo box starts ticked and can be
-     unticked, Kirby 2026-11-10);
+     taking part and photos; the photo goes with each shot unless the tester
+     turns it off — since flow v2 one switch on the tape page, on by default
+     and kept for later shots, Kirby 2026-11-10 / 2026-12-08);
      `src/lib/contracts/tester.ts`, kept 180 days.
    Any other change that sends an image to a server breaks a promise made in
    the UI — stop and raise it.
