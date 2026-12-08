@@ -14,11 +14,13 @@
  *   - hides the typed-entry ways (manual entry, "no paper" typed length) and
  *     the error-photo link: the tester page sends its own photo;
  *   - calls `onExit` from its close button instead of going home;
- *   - uses the tester's declared `reference` and shows it as a plain chip
- *     (no menu, nothing stored);
+ *   - with a declared `reference` (flow v1), uses it and shows it as a plain
+ *     chip (no menu, nothing stored); without one (flow v2, Kirby 2026-12-08)
+ *     the reference is chosen in the camera exactly as on /scan/easy;
  *   - shows `privacyNotice` in place of "photos stay on the phone" (the
  *     tester page always gives it: what is sent with the photo box on or off);
- *   - leaves the reference step out of the scan tour (`referenceLocked`).
+ *   - with a declared reference, leaves the reference step out of the scan
+ *     tour (`referenceLocked`).
  * The tester page also mutes product analytics while it is mounted
  * (`muteTracking`, src/client/analytics/track.ts).
  */
@@ -66,8 +68,11 @@ export interface TesterScanMeasured {
 }
 
 export interface TesterScanHooks {
-  /** The reference the tester declared: the camera uses it and offers no menu. */
-  readonly reference: "a4" | "letter" | "card";
+  /**
+   * Flow v1: the reference the tester declared; the camera uses it and offers
+   * no menu. Flow v2 leaves it out and the camera offers its usual choice.
+   */
+  readonly reference?: "a4" | "letter" | "card";
   /**
    * Replaces the "photos stay on the phone" fine print (first-run tip, tour
    * welcome, device entry) when the tester chose to send the photo.
@@ -77,5 +82,6 @@ export interface TesterScanHooks {
   readonly exitLabel?: string;
   onAttempt(attempt: TesterScanAttempt): void;
   onMeasured(result: TesterScanMeasured): void;
-  onExit(): void;
+  /** The close button; `reference` is the one in use at that moment. */
+  onExit(reference: "a4" | "letter" | "card"): void;
 }

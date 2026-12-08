@@ -1,25 +1,33 @@
 "use client";
 
 /**
- * The hidden data-tester page (candidate 未拍板; contract
- * src/lib/contracts/tester.ts; spec
- * docs/design/touchpoint-2026-11-08/tester-page-spec.md). One page, steps:
+ * The hidden data-tester page, flow v2 (candidate 未拍板, Kirby 2026-12-08:
+ * "精簡、能蒐集到資料為主", scan and typing in under five minutes; contract
+ * src/lib/contracts/tester.ts; storyboard: Claude design canvas 測試者流程 v2).
  *
- *   code -> consent -> tape -> conditions -> scan -> result -> conditions ...
+ *   code -> consent -> tape (1／3) -> scan (2／3) -> result (3／3)
+ *                                       ^------------- 再拍一張 --'
  *
- * The scan step is the real easy-scan camera in tester mode
- * (src/client/camera/testerMode.ts): it uses the reference the tester
- * declared, reports every analysis, hands the measured result over on 繼續,
- * and never calls `/api/scans`. The result step checks the scan used that
- * reference, prepares the photo on the phone exactly like an error photo
- * (crop, card blacked out, canvas re-encode, no EXIF) when the tester ticked
- * the photo box (ticked for the first shot; an untick carries over to the
- * later shots), then sends ONE record to
- * `/api/tester/shots`. "Next shot" keeps the tape values and ALL the
- * conditions (Kirby 2026-11-12, "simplify the flow": a note asks to change
- * what differs); the phone model is filled in from the browser where it tells
- * (Chromium on Android), A4 starts chosen, and the "deliberately poor" box and
- * the optional edge-to-edge palm width are no longer asked.
+ * - No conditions page (Kirby: "整頁拿掉"): the phone model comes from the
+ *   browser (the model where it tells it, else the kind of device:
+ *   "iPhone 只記 iPhone"), surface and lighting are not asked, and the
+ *   reference is chosen in the camera as on /scan/easy.
+ * - Each tape value is typed once (Kirby: "改成量一次").
+ * - The scan step is the real easy-scan camera in tester mode
+ *   (src/client/camera/testerMode.ts), with no declared reference: it reports
+ *   every analysis, hands the measured result over on 繼續, never calls
+ *   `/api/scans`, and says which reference was in use when it is closed.
+ * - The result step prepares the photo on the phone exactly like an error
+ *   photo (crop, card blacked out, canvas re-encode, no EXIF) when the photo
+ *   switch is on (on by default; the tape page's switch, kept for later shots),
+ *   sends ONE record to `/api/tester/shots`, and offers 再拍一張 straight back
+ *   to the camera with the same tape values.
+ *
+ * The screens reuse the site's own parts so the page looks like the rest of
+ * Palmate: the question pages' top bar, title and buttons (answer-pages.css),
+ * the typed-size form's hand toggle and number boxes (manual-entry.css), and
+ * the camera's hand drawing and icons.
+ *
  * The code lives in sessionStorage only; a new code starts everything afresh.
  * Open mode (`open`, server env `TESTER_OPEN=1`, Kirby 2026-11-10): no code
  * step; the browser's anonymous id (localStorage, made on first visit) is
@@ -31,6 +39,7 @@ import { muteTracking } from "../analytics/track";
 import EasyScanCamera, {
   type EasyScanCameraProps,
 } from "../camera/EasyScanCamera";
+import { CheckIcon } from "../camera/icons";
 import type {
   TesterScanAttempt,
   TesterScanHooks,
@@ -39,28 +48,23 @@ import type {
 import { prepareErrorPhoto } from "../error-photo/prepare";
 import { calibrationMethodOf } from "../../lib/contracts/measurement";
 import {
-  TESTER_CARD_TYPES,
-  TESTER_LIGHTING,
-  TESTER_REFERENCES,
-  TESTER_SURFACES,
   participantOf,
   testerAnonIdSchema,
   testerCodeSchema,
   type TesterRecord,
 } from "../../lib/contracts/tester";
-import { CARD_REFERENCE_ENABLED } from "../../lib/flags";
 import { testerCopy as copy } from "../../lib/tester/copy";
 import {
   detectPhoneModel,
-  phoneModelAllowed,
+  genericPhoneModel,
   type PhoneModelSource,
 } from "../../lib/tester/phoneModel";
 import {
   buildTesterRecord,
   giveUpCaptureMode,
   handMatches,
-  referenceMatches,
-  type ShotConditions,
+  referenceOf,
+  type TesterReference,
 } from "./record";
 import {
   anonIdStorage,
@@ -73,53 +77,30 @@ import {
 import {
   EMPTY_TAPE,
   buildTape,
+  draftOf,
+  errorsStillShown,
   formatDiffMm,
-  needsRecheck,
+  looksSwapped,
   tapeAverage,
-  type MeasureDraft,
-  type PairDraft,
   type TapeDraft,
   type TapeErrors,
+  type TapeField,
   type TesterTape,
 } from "./tape";
 import "../../app/scan/scan.css";
+import "../scan/answer-pages.css";
+import "../../components/scan/manual-entry.css";
 import "./tester.css";
 
-type Step =
-  "code" | "consent" | "tape" | "conditions" | "scan" | "giveUp" | "result";
+type Step = "code" | "consent" | "tape" | "scan" | "giveUp" | "result";
 
-/** The step number shown ("第 n 步，共 6 步"). */
-const STEP_NUMBER: Record<Step, number> = {
-  code: 1,
-  consent: 2,
-  tape: 3,
-  conditions: 4,
-  scan: 5,
-  giveUp: 5,
-  result: 6,
-};
-const STEP_COUNT = 6;
-
-/** Card only where the card reference is built in (src/lib/flags.ts). */
-const REFERENCES_OFFERED = TESTER_REFERENCES.filter(
-  (r) => r !== "card" || CARD_REFERENCE_ENABLED,
-);
-
-interface ConditionsDraft {
-  readonly phoneModel: string;
-  readonly surface: ShotConditions["surface"] | null;
-  readonly lighting: ShotConditions["lighting"] | null;
-  readonly reference: ShotConditions["reference"] | null;
-  readonly cardType: NonNullable<ShotConditions["cardType"]> | null;
-}
-
-/** A person's first shot: A4 already chosen (it can be changed), the rest asked. */
-const START_CONDITIONS: ConditionsDraft = {
-  phoneModel: "",
-  surface: null,
-  lighting: null,
-  reference: "a4",
-  cardType: null,
+/** The counter shown on the three steps of a shot. */
+const STEP_COUNT = 3;
+const STEP_NUMBER: Partial<Record<Step, number>> = {
+  tape: 1,
+  scan: 2,
+  giveUp: 2,
+  result: 3,
 };
 
 type SendState =
@@ -127,41 +108,28 @@ type SendState =
   | { readonly kind: "preparing" }
   | { readonly kind: "sending" }
   | { readonly kind: "sent" }
-  | { readonly kind: "mismatch"; readonly what: "reference" | "hand" }
+  | { readonly kind: "mismatch"; readonly what: "hand" | "reference" }
   | { readonly kind: "failed"; readonly outcome: Exclude<ShotOutcome, "sent"> };
 
 type ShotResult =
   | { readonly kind: "measured"; readonly data: TesterScanMeasured }
-  | { readonly kind: "gaveUp" };
+  | { readonly kind: "gaveUp"; readonly reference: TesterReference };
 
 function newShotId(): string {
   return crypto.randomUUID();
 }
 
-function readConditions(d: ConditionsDraft): ShotConditions | null {
-  if (!phoneModelAllowed(d.phoneModel)) return null;
-  if (!d.surface || !d.lighting || !d.reference) return null;
-  if (!REFERENCES_OFFERED.includes(d.reference)) return null;
-  if (d.reference === "card" && !d.cardType) return null;
-  return {
-    phoneModel: d.phoneModel.trim(),
-    surface: d.surface,
-    lighting: d.lighting,
-    reference: d.reference,
-    ...(d.reference === "card" && d.cardType ? { cardType: d.cardType } : {}),
-    // No longer asked (Kirby 2026-11-12); the contract still wants the field.
-    deliberatelyPoor: false,
-  };
-}
-
 const tapeTouched = (d: TapeDraft) =>
   JSON.stringify(d) !== JSON.stringify(EMPTY_TAPE);
 
-/** Moves focus to the first invalid control inside `root` (after a failed submit). */
+/**
+ * Moves focus to the first invalid control inside `root` (after a failed
+ * submit): an input, not the hand group that carries `aria-invalid` too.
+ */
 function focusFirstInvalid(root: HTMLElement | null) {
   window.requestAnimationFrame(() => {
     root
-      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.querySelector<HTMLElement>('input[aria-invalid="true"]')
       ?.focus({ preventScroll: false });
   });
 }
@@ -179,58 +147,55 @@ export function TesterClient({
 }: TesterClientProps) {
   // Open mode starts on consent even in the server HTML (no code-form flash);
   // the anonymous id fills in once the effect below reads localStorage.
-  const [step, setStepState] = useState<Step>(open ? "consent" : "code");
+  const [step, setStep] = useState<Step>(open ? "consent" : "code");
   const [code, setCode] = useState<string | null>(null);
   const [codeInput, setCodeInput] = useState("");
   const [codeState, setCodeState] = useState<
     "idle" | "checking" | "invalid" | "too-many" | "network"
   >("idle");
   const [agree, setAgree] = useState(false);
-  // Each shot's photo box starts ticked (taking part includes the photo);
-  // an untick carries over to the next shots until it is ticked again.
+  // The photo goes with each shot unless the tester turns it off (the tape
+  // page's switch); the choice stays for the later shots.
   const [photoOptIn, setPhotoOptIn] = useState(true);
   const [tapeDraft, setTapeDraft] = useState<TapeDraft>(EMPTY_TAPE);
   const [tapeErrors, setTapeErrors] = useState<TapeErrors>({});
   const [tape, setTape] = useState<TesterTape | null>(null);
-  const [conditionsDraft, setConditionsDraft] =
-    useState<ConditionsDraft>(START_CONDITIONS);
-  // The phone model the browser tells (null: it does not, e.g. Safari).
-  const [detectedModel, setDetectedModel] = useState<string | null>(null);
-  // A shot was sent: the conditions shown are the last shot's.
-  const [carried, setCarried] = useState(false);
-  const [conditionsTried, setConditionsTried] = useState(false);
-  const [conditions, setConditions] = useState<ShotConditions | null>(null);
+  // Filled once on the phone: the model the browser tells, else the kind of device.
+  const [phoneModel, setPhoneModel] = useState<string | null>(null);
   const [shotId, setShotId] = useState<string>("");
   const attemptsRef = useRef<TesterScanAttempt[]>([]);
   const [shot, setShot] = useState<ShotResult | null>(null);
   const [send, setSend] = useState<SendState>({ kind: "idle" });
+  // Measured shots sent in this visit (the result says "第 n 張").
+  const [sentCount, setSentCount] = useState(0);
+  // Any record sent (a give-up too): leaving loses nothing after that.
+  const [anySent, setAnySent] = useState(false);
   // The tester wanted the photo sent but the phone could not prepare it.
   const [photoDropped, setPhotoDropped] = useState(false);
   // What was sent last, for "try again" with the same shotId.
   const lastSendRef = useRef<{ record: TesterRecord; photo?: Blob } | null>(
     null,
   );
+  // 完成 leaves on purpose: no "you will lose your values" prompt then.
+  const leavingRef = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const codeInputRef = useRef<HTMLInputElement>(null);
 
   // Testers' scans stay out of the product funnel (Kirby can reverse this).
   useEffect(() => muteTracking(), []);
 
-  const setStep = useCallback((next: Step) => {
-    setStepState(next);
-  }, []);
-
-  // The phone model box starts filled where the browser tells the model; it
-  // stays a plain box the person can change, and nothing typed is replaced.
+  // The phone model: what the browser tells (Chromium on Android), else the
+  // kind of device from the user agent. Nothing is asked.
   useEffect(() => {
     let alive = true;
+    const fallback = genericPhoneModel(
+      navigator.userAgent,
+      navigator.maxTouchPoints,
+    );
+    setPhoneModel(fallback);
     // `userAgentData` is not in TypeScript's DOM types.
     void detectPhoneModel(navigator as PhoneModelSource).then((model) => {
-      if (!alive || !model) return;
-      setDetectedModel(model);
-      setConditionsDraft((d) =>
-        d.phoneModel === "" ? { ...d, phoneModel: model } : d,
-      );
+      if (alive && model) setPhoneModel(model);
     });
     return () => {
       alive = false;
@@ -238,17 +203,18 @@ export function TesterClient({
   }, []);
 
   // Leaving the page (back key out of the page, reload, close, typed URL)
-  // with tape values typed asks first. Inside the page, each step has its own
-  // back button.
+  // with tape values typed and nothing sent yet asks first. Inside the page,
+  // each step has its own back button.
   useEffect(() => {
-    if (!tapeTouched(tapeDraft)) return;
+    if (!tapeTouched(tapeDraft) || anySent) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (leavingRef.current) return;
       event.preventDefault();
       event.returnValue = copy.leaveWarning;
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [tapeDraft]);
+  }, [tapeDraft, anySent]);
 
   // A code kept from earlier in this tab skips the code step. Open mode has
   // no code step: the browser's anonymous id (made once, kept) stands in.
@@ -266,13 +232,13 @@ export function TesterClient({
       setCode(kept.data);
       setStep("consent");
     }
-  }, [open, setStep]);
+  }, [open]);
 
   // Each screen starts at the top, with focus on its heading.
   useEffect(() => {
     if (step === "scan") return;
     window.scrollTo(0, 0);
-    headingRef.current?.focus();
+    headingRef.current?.focus({ preventScroll: true });
   }, [step]);
 
   // A refused code: focus back on the box (the button was disabled while checking).
@@ -294,15 +260,10 @@ export function TesterClient({
     setTapeDraft(EMPTY_TAPE);
     setTapeErrors({});
     setTape(null);
-    setConditionsDraft({
-      ...START_CONDITIONS,
-      phoneModel: detectedModel ?? "",
-    });
-    setCarried(false);
-    setConditionsTried(false);
-    setConditions(null);
     setShot(null);
     setSend({ kind: "idle" });
+    setSentCount(0);
+    setAnySent(false);
     attemptsRef.current = [];
     lastSendRef.current = null;
   };
@@ -334,6 +295,17 @@ export function TesterClient({
     setStep("code");
   };
 
+  /** A new shot: a fresh id and attempt log, straight into the camera. */
+  const startShot = () => {
+    attemptsRef.current = [];
+    setShot(null);
+    setSend({ kind: "idle" });
+    setPhotoDropped(false);
+    lastSendRef.current = null;
+    setShotId(newShotId());
+    setStep("scan");
+  };
+
   const submitTape = (form: HTMLFormElement | null) => {
     const built = buildTape(tapeDraft);
     if (!built.ok) {
@@ -343,24 +315,7 @@ export function TesterClient({
     }
     setTapeErrors({});
     setTape(built.tape);
-    setStep("conditions");
-  };
-
-  const startScan = (form: HTMLFormElement | null) => {
-    setConditionsTried(true);
-    const ready = readConditions(conditionsDraft);
-    if (!ready) {
-      focusFirstInvalid(form);
-      return;
-    }
-    setConditions(ready);
-    attemptsRef.current = [];
-    setShot(null);
-    setSend({ kind: "idle" });
-    setPhotoDropped(false);
-    lastSendRef.current = null;
-    setShotId(newShotId());
-    setStep("scan");
+    startShot();
   };
 
   const deliver = useCallback(
@@ -373,23 +328,30 @@ export function TesterClient({
         record,
         ...(photo ? { photo } : {}),
       });
-      setSend(
-        outcome === "sent" ? { kind: "sent" } : { kind: "failed", outcome },
-      );
+      if (outcome === "sent") {
+        if (!record.gaveUp) setSentCount((n) => n + 1);
+        setAnySent(true);
+        setSend({ kind: "sent" });
+      } else setSend({ kind: "failed", outcome });
     },
     [code],
   );
 
   const sendShot = useCallback(
     async (result: ShotResult, withPhoto: boolean) => {
-      if (!tape || !conditions) return;
+      if (!tape) return;
+      // Set on mount; computed here too, so a send never waits on it.
+      const model =
+        phoneModel ??
+        genericPhoneModel(navigator.userAgent, navigator.maxTouchPoints);
       const attempts = attemptsRef.current;
       if (result.kind === "gaveUp") {
         await deliver(
           buildTesterRecord({
             shotId,
             tape,
-            conditions,
+            phoneModel: model,
+            reference: result.reference,
             attempts,
             captureMode: giveUpCaptureMode(attempts),
           }),
@@ -397,15 +359,10 @@ export function TesterClient({
         return;
       }
       const m = result.data;
-      // The record says which reference was used: never send a shot whose
-      // scan used another one.
-      if (
-        !referenceMatches(
-          conditions.reference,
-          m.submission.calibration,
-          m.photo?.mode ?? null,
-        )
-      ) {
+      // The record names the reference the scan used; a scan with none (it
+      // cannot happen in the tester camera) is not sent.
+      const reference = referenceOf(m.submission.calibration);
+      if (!reference) {
         setSend({ kind: "mismatch", what: "reference" });
         return;
       }
@@ -423,7 +380,8 @@ export function TesterClient({
       const record = buildTesterRecord({
         shotId,
         tape,
-        conditions,
+        phoneModel: model,
+        reference,
         attempts,
         captureMode: m.captureMode,
         measured: {
@@ -443,12 +401,14 @@ export function TesterClient({
       });
       await deliver(record, prepared?.jpeg);
     },
-    [tape, conditions, shotId, deliver],
+    [tape, phoneModel, shotId, deliver],
   );
+
+  // The reference in use when the camera was closed (a give-up records it).
+  const exitReferenceRef = useRef<TesterReference>("a4");
 
   const hooks = useMemo<TesterScanHooks>(
     () => ({
-      reference: conditions?.reference ?? "a4",
       exitLabel: copy.scan.giveUp,
       // Always: the camera's "stays on the phone" line is not the whole story here.
       privacyNotice: photoOptIn
@@ -463,13 +423,19 @@ export function TesterClient({
         setStep("result");
         void sendShot(result, photoOptIn);
       },
-      onExit: () => setStep("giveUp"),
+      onExit: (reference) => {
+        exitReferenceRef.current = reference;
+        setStep("giveUp");
+      },
     }),
-    [conditions, sendShot, photoOptIn, setStep],
+    [sendShot, photoOptIn],
   );
 
   const confirmGiveUp = () => {
-    const result: ShotResult = { kind: "gaveUp" };
+    const result: ShotResult = {
+      kind: "gaveUp",
+      reference: exitReferenceRef.current,
+    };
     setShot(result);
     setStep("result");
     void sendShot(result, false);
@@ -488,17 +454,30 @@ export function TesterClient({
     void deliver(record);
   };
 
-  const nextShot = () => {
-    // The tape and every condition stay for the next shot; after a sent shot
-    // ("拍下一張") a note asks to change what is different this time.
-    if (send.kind === "sent") setCarried(true);
-    setConditionsTried(false);
-    setShot(null);
-    setSend({ kind: "idle" });
-    setStep("conditions");
+  const editTape = () => {
+    if (tape) setTapeDraft(draftOf(tape));
+    setTapeErrors({});
+    setStep("tape");
   };
 
-  if (step === "scan" && conditions) {
+  // 返回 from the tape page: to the result it was opened from (what was
+  // typed there is dropped, the sent tape stays), else to the consent.
+  const backFromTape = () => {
+    if (tape && shot) {
+      setTapeDraft(draftOf(tape));
+      setTapeErrors({});
+      setStep("result");
+      return;
+    }
+    setStep("consent");
+  };
+
+  const finish = () => {
+    leavingRef.current = true;
+    window.location.assign("/");
+  };
+
+  if (step === "scan" && tape) {
     return (
       <div className="testerScan">
         <EasyScanCamera
@@ -510,222 +489,375 @@ export function TesterClient({
     );
   }
 
+  const number = STEP_NUMBER[step];
+
   return (
-    <main className="testerMain" data-testid={`tester-step-${step}`}>
-      <p className="testerEyebrow">
-        {copy.heading}
-        {participant ? ` · ${participant}` : ""}
-        <span className="testerStepOf">
-          {open
-            ? copy.stepOf(STEP_NUMBER[step] - 1, STEP_COUNT - 1)
-            : copy.stepOf(STEP_NUMBER[step], STEP_COUNT)}
-        </span>
-      </p>
-      {step === "code" && (
-        <section>
-          <h1 ref={headingRef} tabIndex={-1} className="testerTitle">
-            {copy.heading}
-          </h1>
-          <p className="testerLead">{copy.code.intro}</p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submitCode();
+    <main className="testerShell" data-testid={`tester-step-${step}`}>
+      <section className="answerPage testerPage">
+        {number !== undefined && (
+          <StepBar
+            number={number}
+            onBack={
+              step === "tape"
+                ? backFromTape
+                : step === "giveUp"
+                  ? () => setStep("scan")
+                  : null
+            }
+          />
+        )}
+
+        {step === "code" && (
+          <CodeStep
+            headingRef={headingRef}
+            inputRef={codeInputRef}
+            value={codeInput}
+            state={codeState}
+            onChange={(value) => {
+              setCodeInput(value);
+              if (codeState !== "checking") setCodeState("idle");
             }}
-          >
-            <div className="testerField">
-              <label className="testerLabel" htmlFor="tester-code">
-                {copy.code.label}
-              </label>
-              <input
-                id="tester-code"
-                ref={codeInputRef}
-                className="testerInput"
-                name="tester-code"
-                autoComplete="off"
-                autoCapitalize="characters"
-                spellCheck={false}
-                placeholder={copy.code.placeholder}
-                value={codeInput}
-                aria-invalid={codeState === "invalid" || undefined}
-                aria-describedby="tester-code-status"
-                onChange={(e) => {
-                  setCodeInput(e.target.value);
-                  if (codeState !== "checking") setCodeState("idle");
-                }}
-              />
-              <p
-                id="tester-code-status"
-                className="testerError"
-                role="alert"
-                aria-live="assertive"
+            onSubmit={() => void submitCode()}
+          />
+        )}
+
+        {step === "consent" && (
+          <ConsentStep
+            headingRef={headingRef}
+            participantLine={
+              participant
+                ? open
+                  ? copy.code.anonParticipant(participant)
+                  : copy.code.participant(participant)
+                : null
+            }
+            agree={agree}
+            onAgree={setAgree}
+            onNext={() => (tape ? startShot() : setStep("tape"))}
+            onReenterCode={open ? null : forgetCode}
+          />
+        )}
+
+        {step === "tape" && (
+          <TapeStep
+            headingRef={headingRef}
+            draft={tapeDraft}
+            errors={tapeErrors}
+            photo={photoOptIn}
+            onPhotoChange={setPhotoOptIn}
+            onChange={(next) => {
+              setTapeDraft(next);
+              // A shown error goes as soon as its field is fixed (no new ones
+              // appear before the next submit).
+              setTapeErrors((shown) => errorsStillShown(shown, next));
+            }}
+            onSubmit={submitTape}
+          />
+        )}
+
+        {step === "giveUp" && (
+          <>
+            <h1 ref={headingRef} tabIndex={-1} className="answerTitle">
+              {copy.giveUp.title}
+            </h1>
+            <p className="answerSubtitle">{copy.giveUp.body}</p>
+            <div className="testerSpacer" />
+            <div className="answerActions">
+              <button
+                type="button"
+                className="answerPrimary"
+                data-testid="tester-give-up-confirm"
+                onClick={confirmGiveUp}
               >
-                {codeState === "invalid"
-                  ? copy.code.invalid
-                  : codeState === "too-many"
-                    ? copy.code.tooMany
-                    : codeState === "network"
-                      ? copy.code.network
-                      : ""}
-              </p>
+                {copy.giveUp.confirm}
+              </button>
+              <button
+                type="button"
+                className="answerSkip"
+                onClick={() => setStep("scan")}
+              >
+                {copy.giveUp.back}
+              </button>
             </div>
-            <button
-              type="submit"
-              className="primaryButton testerPrimary"
-              disabled={codeState === "checking" || codeInput.trim() === ""}
-            >
-              {codeState === "checking" ? copy.code.checking : copy.code.submit}
-            </button>
-          </form>
-        </section>
-      )}
+          </>
+        )}
 
-      {step === "consent" && (
-        <section>
-          <h1 ref={headingRef} tabIndex={-1} className="testerTitle">
-            {copy.consent.title}
-          </h1>
-          {participant && (
-            <p className="testerLead" data-testid="tester-participant">
-              {open
-                ? copy.code.anonParticipant(participant)
-                : copy.code.participant(participant)}
-            </p>
-          )}
-          <ul className="testerPoints">
-            {copy.consent.points.map((point) => (
-              <li key={point}>{point}</li>
-            ))}
-          </ul>
-          <label className="testerCheck">
-            <input
-              type="checkbox"
-              checked={agree}
-              onChange={(e) => setAgree(e.target.checked)}
-            />
-            <span>{copy.consent.agree}</span>
-          </label>
-          <button
-            type="button"
-            className="primaryButton testerPrimary"
-            disabled={!agree}
-            onClick={() => setStep(tape ? "conditions" : "tape")}
-          >
-            {copy.consent.next}
-          </button>
-          {!open && (
-            <button type="button" className="testerLink" onClick={forgetCode}>
-              {copy.result.reenterCode}
-            </button>
-          )}
-        </section>
-      )}
-
-      {step === "tape" && (
-        <TapeStep
-          headingRef={headingRef}
-          draft={tapeDraft}
-          errors={tapeErrors}
-          onChange={(next) => {
-            setTapeDraft(next);
-            // A shown error goes as soon as its field is fixed (no new ones
-            // appear before the next submit).
-            setTapeErrors((shown) => {
-              if (Object.keys(shown).length === 0) return shown;
-              const built = buildTape(next);
-              const still = built.ok ? {} : built.errors;
-              return Object.fromEntries(
-                Object.entries(shown).filter(([key]) => key in still),
-              );
-            });
-          }}
-          onSubmit={submitTape}
-          onBack={() => setStep("consent")}
-        />
-      )}
-
-      {step === "conditions" && (
-        <ConditionsStep
-          headingRef={headingRef}
-          draft={conditionsDraft}
-          tried={conditionsTried}
-          onChange={setConditionsDraft}
-          onStart={startScan}
-          onEditTape={() => setStep("tape")}
-          carried={carried}
-          autoModel={detectedModel}
-          photo={photoOptIn}
-          onPhotoChange={setPhotoOptIn}
-          tapeHand={tape?.hand ?? null}
-        />
-      )}
-
-      {step === "giveUp" && (
-        <section>
-          <h1 ref={headingRef} tabIndex={-1} className="testerTitle">
-            {copy.giveUp.title}
-          </h1>
-          <p className="testerLead">{copy.giveUp.body}</p>
-          <button
-            type="button"
-            className="primaryButton testerPrimary"
-            data-testid="tester-give-up-confirm"
-            onClick={confirmGiveUp}
-          >
-            {copy.giveUp.confirm}
-          </button>
-          <button
-            type="button"
-            className="testerLink"
-            onClick={() => setStep("scan")}
-          >
-            {copy.giveUp.back}
-          </button>
-        </section>
-      )}
-
-      {step === "result" && shot && tape && (
-        <ResultStep
-          headingRef={headingRef}
-          shot={shot}
-          tape={tape}
-          send={send}
-          photoDropped={photoDropped}
-          onRetry={retry}
-          onSendWithoutPhoto={sendWithoutPhoto}
-          onNext={nextShot}
-          onReenterCode={open ? null : forgetCode}
-        />
-      )}
+        {step === "result" && shot && tape && (
+          <ResultStep
+            headingRef={headingRef}
+            shot={shot}
+            tape={tape}
+            send={send}
+            sentCount={sentCount}
+            photoDropped={photoDropped}
+            onRetry={retry}
+            onSendWithoutPhoto={sendWithoutPhoto}
+            onAnother={startShot}
+            photo={photoOptIn}
+            onPhotoChange={setPhotoOptIn}
+            onEditTape={editTape}
+            onDone={finish}
+            onReenterCode={open ? null : forgetCode}
+          />
+        )}
+      </section>
     </main>
   );
 }
 
 type HeadingRef = React.RefObject<HTMLHeadingElement | null>;
 
-function TapeFigure() {
+/** The question pages' top bar: 返回 (where there is somewhere to go back to) and "n／3". */
+function StepBar(props: {
+  readonly number: number;
+  readonly onBack: (() => void) | null;
+}) {
   return (
-    <div className="testerFigure" aria-hidden="true">
-      {/* eslint-disable-next-line @next/next/no-img-element -- our own fixed SVG (the Learn page's hand on A4), no next/image config needed */}
-      <img
-        src="/images/hand-on-a4.svg"
-        alt=""
-        width={82}
-        height={101}
-        decoding="async"
-      />
+    <div className="answerTop">
+      {props.onBack ? (
+        <button type="button" className="answerBack" onClick={props.onBack}>
+          <svg
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="m15 18-6-6 6-6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          {copy.back}
+        </button>
+      ) : (
+        <span aria-hidden="true" />
+      )}
+      <p className="answerStep">
+        <span aria-hidden="true">{copy.step(props.number, STEP_COUNT)}</span>
+        <span className="answerSr">
+          {copy.stepLabel(props.number, STEP_COUNT)}
+        </span>
+      </p>
+      <span aria-hidden="true" />
     </div>
   );
 }
 
-function errorText(error: TapeErrors[string]): string {
+/** The Palmate mark and the page's name, above the first screens. */
+function Eyebrow({ text }: { readonly text: string }) {
+  return (
+    <p className="testerEyebrow">
+      {/* eslint-disable-next-line @next/next/no-img-element -- our own fixed SVG mark, no next/image config needed */}
+      <img
+        src="/images/brand/palmate-mark.svg"
+        alt=""
+        width={28}
+        height={28}
+        decoding="async"
+      />
+      <span>{text}</span>
+    </p>
+  );
+}
+
+function CodeStep(props: {
+  readonly headingRef: HeadingRef;
+  readonly inputRef: React.RefObject<HTMLInputElement | null>;
+  readonly value: string;
+  readonly state: "idle" | "checking" | "invalid" | "too-many" | "network";
+  readonly onChange: (value: string) => void;
+  readonly onSubmit: () => void;
+}) {
+  const c = copy.code;
+  const message =
+    props.state === "invalid"
+      ? c.invalid
+      : props.state === "too-many"
+        ? c.tooMany
+        : props.state === "network"
+          ? c.network
+          : "";
+  return (
+    <form
+      className="testerForm"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        props.onSubmit();
+      }}
+    >
+      <Eyebrow text={copy.heading} />
+      <h1 ref={props.headingRef} tabIndex={-1} className="answerTitle">
+        {copy.heading}
+      </h1>
+      <p className="answerSubtitle">{c.intro}</p>
+      <div className="manualEntry-field testerCodeField">
+        <label className="manualEntry-label" htmlFor="tester-code">
+          {c.label}
+        </label>
+        <div
+          className="manualEntry-input"
+          data-invalid={props.state === "invalid" ? "true" : undefined}
+        >
+          <input
+            id="tester-code"
+            ref={props.inputRef}
+            name="tester-code"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            enterKeyHint="go"
+            placeholder={c.placeholder}
+            value={props.value}
+            aria-invalid={props.state === "invalid" || undefined}
+            aria-describedby="tester-code-status"
+            onChange={(e) => props.onChange(e.target.value)}
+          />
+        </div>
+        <p
+          id="tester-code-status"
+          className="manualEntry-error"
+          role="alert"
+          aria-live="assertive"
+        >
+          {message}
+        </p>
+      </div>
+      <div className="testerSpacer" />
+      <div className="answerActions">
+        <button
+          type="submit"
+          className="answerPrimary"
+          disabled={props.state === "checking" || props.value.trim() === ""}
+        >
+          {props.state === "checking" ? c.checking : c.submit}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ConsentStep(props: {
+  readonly headingRef: HeadingRef;
+  readonly participantLine: string | null;
+  readonly agree: boolean;
+  readonly onAgree: (agree: boolean) => void;
+  readonly onNext: () => void;
+  /** Null in open mode: there is no code to type again. */
+  readonly onReenterCode: (() => void) | null;
+}) {
+  const c = copy.consent;
+  return (
+    <>
+      <Eyebrow text={c.eyebrow} />
+      <h1 ref={props.headingRef} tabIndex={-1} className="answerTitle">
+        {c.title}
+      </h1>
+      <p className="answerSubtitle">{c.lead}</p>
+      <ul className="testerPoints" role="list">
+        {c.points.map((point) => (
+          <li key={point}>
+            <CheckIcon width={20} height={20} className="testerPointIcon" />
+            <span>{point}</span>
+          </li>
+        ))}
+      </ul>
+      {props.participantLine && (
+        <p className="testerParticipant" data-testid="tester-participant">
+          {props.participantLine}
+        </p>
+      )}
+      <details className="testerDetails">
+        <summary>{c.more}</summary>
+        <ul>
+          {c.details.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </details>
+      <div className="testerSpacer" />
+      <div className="answerActions">
+        <label className="testerAgree">
+          <input
+            type="checkbox"
+            checked={props.agree}
+            onChange={(e) => props.onAgree(e.target.checked)}
+          />
+          <span>{c.agree}</span>
+        </label>
+        <button
+          type="button"
+          className="answerPrimary"
+          disabled={!props.agree}
+          onClick={props.onNext}
+        >
+          {c.next}
+        </button>
+        {props.onReenterCode && (
+          <button
+            type="button"
+            className="answerSkip"
+            onClick={props.onReenterCode}
+          >
+            {c.reenterCode}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The camera's typed-length drawing (EasyScanCamera.tsx, `easyHandDrawing`):
+ * the same hand, with the length guide or, for the palm width, a guide across
+ * the knuckle bases.
+ */
+const HAND_PATH =
+  "M76 261 C71 233 54 216 44 195 L23 151 Q17 135 27 131 Q36 128 44 144 L61 171 L52 89 Q50 75 60 73 Q70 72 73 87 L81 147 L78 46 Q78 31 89 31 Q100 32 100 47 L103 139 L108 28 Q110 15 121 17 Q131 19 130 33 L127 139 L141 53 Q144 40 155 43 Q165 46 161 59 L148 155 Q171 136 184 141 Q199 148 186 161 L166 184 Q151 202 149 232 L150 261 Z";
+const GUIDE_PATH: Record<"handLength" | "palmWidth", string> = {
+  handLength:
+    "M75 247 Q110 240 150 247 M202 22 V247 M194 22 H210 M194 247 H210",
+  palmWidth: "M58 168 L150 160 M58 158 V178 M150 150 V170",
+};
+
+function HandFigure({ guide }: { readonly guide: "handLength" | "palmWidth" }) {
+  return (
+    <svg
+      className="testerFigure"
+      viewBox="0 0 240 290"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d={HAND_PATH}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        className="testerFigureGuide"
+        d={GUIDE_PATH[guide]}
+        fill="none"
+        strokeWidth="6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function errorText(error: TapeErrors[TapeField]): string {
   switch (error) {
     case "required":
       return copy.tape.required;
     case "invalid":
       return copy.tape.invalid;
-    case "pairIncomplete":
-      return copy.tape.pairIncomplete;
     case "handRequired":
       return copy.tape.handRequired;
     default:
@@ -733,139 +865,62 @@ function errorText(error: TapeErrors[string]): string {
   }
 }
 
-/** The DOM id of a field's error line. */
-const errorId = (id: string) => `${id}-error`.replaceAll(".", "-");
-const domId = (id: string) => id.replaceAll(".", "-");
-
-function MmInput(props: {
-  readonly id: string;
+function MeasureCard(props: {
+  readonly field: "handLength" | "palmWidth";
   readonly label: string;
-  /** Ids of the legends above, so the name says which measure and measurer. */
-  readonly labelledBy: readonly string[];
-  /** The measurement hint's id: read with the box, before any error. */
-  readonly hintId: string;
-  readonly required: boolean;
+  readonly help: string;
+  readonly placeholder: string;
   readonly value: string;
-  readonly error: TapeErrors[string];
+  readonly error: TapeErrors[TapeField];
+  readonly enterKeyHint: "next" | "done";
   readonly onChange: (value: string) => void;
 }) {
-  const id = domId(props.id);
-  const labelId = `${id}-label`;
+  const id = `tester-${props.field}`;
+  const helpId = `${id}-help`;
+  const errorId = `${id}-error`;
   return (
-    <div className="testerMm">
-      <label className="testerMmLabel" id={labelId} htmlFor={id}>
-        {props.label}
-      </label>
-      <span className="testerMmBox">
-        <input
-          id={id}
-          data-field={props.id}
-          className="testerInput"
-          inputMode="decimal"
-          autoComplete="off"
-          value={props.value}
-          aria-labelledby={[...props.labelledBy, labelId].join(" ")}
-          aria-required={props.required || undefined}
-          aria-invalid={props.error ? true : undefined}
-          aria-describedby={
-            props.error ? `${props.hintId} ${errorId(props.id)}` : props.hintId
-          }
-          onChange={(e) => props.onChange(e.target.value)}
-        />
-        <span className="testerUnit" aria-hidden="true">
-          {copy.tape.mm}
-        </span>
-      </span>
-      {props.error && (
-        <p id={errorId(props.id)} className="testerError" role="alert">
-          {errorText(props.error)}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function PairFieldset(props: {
-  readonly name: string;
-  readonly measureLegendId: string;
-  readonly hintId: string;
-  readonly title: string;
-  readonly required: boolean;
-  readonly pair: PairDraft;
-  readonly errors: TapeErrors;
-  readonly onChange: (pair: PairDraft) => void;
-}) {
-  const legendId = `${domId(props.name)}-legend`;
-  const labelledBy = [props.measureLegendId, legendId];
-  return (
-    <fieldset className="testerPair">
-      <legend className="testerPairTitle" id={legendId}>
-        {props.title}
-      </legend>
-      <div className="testerPairInputs">
-        <MmInput
-          id={`${props.name}.first`}
-          label={copy.tape.first}
-          labelledBy={labelledBy}
-          hintId={props.hintId}
-          required={props.required}
-          value={props.pair.first}
-          error={props.errors[`${props.name}.first`]}
-          onChange={(first) => props.onChange({ ...props.pair, first })}
-        />
-        <MmInput
-          id={`${props.name}.second`}
-          label={copy.tape.second}
-          labelledBy={labelledBy}
-          hintId={props.hintId}
-          required={props.required}
-          value={props.pair.second}
-          error={props.errors[`${props.name}.second`]}
-          onChange={(second) => props.onChange({ ...props.pair, second })}
-        />
-      </div>
-      {needsRecheck(props.pair) && (
-        <p className="testerNote" role="status">
-          {copy.tape.recheck}
-        </p>
-      )}
-    </fieldset>
-  );
-}
-
-function MeasureFieldset(props: {
-  readonly name: "handLength" | "palmWidth";
-  readonly legend: string;
-  readonly help: string;
-  readonly draft: MeasureDraft;
-  readonly errors: TapeErrors;
-  readonly onChange: (draft: MeasureDraft) => void;
-}) {
-  const legendId = `${props.name}-legend`;
-  return (
-    <fieldset className="testerFieldset">
-      <legend className="testerLegend" id={legendId}>
-        {props.legend}
-      </legend>
-      <div className="testerHelpRow">
-        <TapeFigure />
-        <p className="testerHint" id={`${props.name}-help`}>
+    <div className="testerMeasure">
+      <HandFigure guide={props.field} />
+      <div className="manualEntry-field testerMeasureField">
+        <label className="manualEntry-label" htmlFor={id}>
+          {props.label}
+        </label>
+        <p className="manualEntry-help" id={helpId}>
           {props.help}
         </p>
+        <div
+          className="manualEntry-input"
+          data-invalid={props.error ? "true" : undefined}
+        >
+          <input
+            id={id}
+            data-field={props.field}
+            type="text"
+            inputMode="decimal"
+            enterKeyHint={props.enterKeyHint}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            placeholder={props.placeholder}
+            value={props.value}
+            aria-required
+            aria-invalid={props.error ? true : undefined}
+            aria-describedby={props.error ? `${helpId} ${errorId}` : helpId}
+            onChange={(e) => props.onChange(e.target.value)}
+          />
+          <span className="manualEntry-unit" aria-hidden="true">
+            {copy.tape.mm}
+          </span>
+        </div>
+        <div aria-live="polite">
+          {props.error && (
+            <p className="manualEntry-error" id={errorId}>
+              {errorText(props.error)}
+            </p>
+          )}
+        </div>
       </div>
-      <PairFieldset
-        name={`${props.name}.a`}
-        measureLegendId={legendId}
-        hintId={`${props.name}-help`}
-        title={copy.tape.measurerA}
-        required
-        pair={props.draft.a}
-        errors={props.errors}
-        onChange={(a) => props.onChange({ ...props.draft, a })}
-      />
-      {/* No second measurer on the page (Kirby 2026-11-11: nobody would
-          understand "量測者 B"); the contract keeps `b` optional. */}
-    </fieldset>
+    </div>
   );
 }
 
@@ -873,272 +928,108 @@ function TapeStep(props: {
   readonly headingRef: HeadingRef;
   readonly draft: TapeDraft;
   readonly errors: TapeErrors;
+  readonly photo: boolean;
+  readonly onPhotoChange: (photo: boolean) => void;
   readonly onChange: (draft: TapeDraft) => void;
   readonly onSubmit: (form: HTMLFormElement | null) => void;
-  readonly onBack: () => void;
 }) {
   const { draft, errors, onChange } = props;
+  const t = copy.tape;
   const formRef = useRef<HTMLFormElement>(null);
   return (
-    <section>
-      <h1 ref={props.headingRef} tabIndex={-1} className="testerTitle">
-        {copy.tape.title}
+    <form
+      ref={formRef}
+      className="testerForm"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        props.onSubmit(formRef.current);
+      }}
+    >
+      <h1 ref={props.headingRef} tabIndex={-1} className="answerTitle">
+        {t.title}
       </h1>
-      <p className="testerLead">{copy.tape.intro}</p>
-      <form
-        ref={formRef}
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          props.onSubmit(formRef.current);
-        }}
+      <p className="answerSubtitle">{t.intro}</p>
+      <fieldset
+        className="manualEntry-hand testerHand"
+        role="radiogroup"
+        aria-required="true"
+        aria-invalid={errors.hand ? true : undefined}
+        aria-describedby={errors.hand ? "tester-hand-error" : undefined}
       >
-        <fieldset
-          className="testerFieldset"
-          aria-describedby={errors.hand ? "tester-hand-error" : undefined}
-        >
-          <legend className="testerLegend">{copy.tape.hand}</legend>
-          <div className="testerChoices">
-            {(["left", "right"] as const).map((hand, k) => (
-              <label key={hand} className="testerChoice">
-                <input
-                  type="radio"
-                  name="tester-hand"
-                  required
-                  checked={draft.hand === hand}
-                  aria-invalid={k === 0 && errors.hand ? true : undefined}
-                  onChange={() => onChange({ ...draft, hand })}
-                />
-                <span>
-                  {hand === "left" ? copy.tape.left : copy.tape.right}
-                </span>
-              </label>
-            ))}
-          </div>
+        <legend className="answerSr">{t.hand}</legend>
+        <div className="manualEntry-toggle">
+          {(["left", "right"] as const).map((hand) => (
+            <label key={hand} className="manualEntry-toggleOption">
+              <input
+                type="radio"
+                name="tester-hand"
+                value={hand}
+                checked={draft.hand === hand}
+                aria-invalid={errors.hand && hand === "left" ? true : undefined}
+                onChange={() => onChange({ ...draft, hand })}
+              />
+              <span>{hand === "left" ? t.left : t.right}</span>
+            </label>
+          ))}
+        </div>
+        <div aria-live="polite">
           {errors.hand && (
-            <p id="tester-hand-error" className="testerError" role="alert">
+            <p className="manualEntry-error" id="tester-hand-error">
               {errorText(errors.hand)}
             </p>
           )}
-        </fieldset>
-        <MeasureFieldset
-          name="handLength"
-          legend={copy.tape.handLength}
-          help={copy.tape.handLengthHelp}
-          draft={draft.handLength}
-          errors={errors}
-          onChange={(handLength) => onChange({ ...draft, handLength })}
-        />
-        <MeasureFieldset
-          name="palmWidth"
-          legend={copy.tape.palmWidth}
-          help={copy.tape.palmWidthHelp}
-          draft={draft.palmWidth}
-          errors={errors}
-          onChange={(palmWidth) => onChange({ ...draft, palmWidth })}
-        />
-        {/* The optional edge-to-edge palm width is no longer asked (Kirby
-            2026-11-12); the contract still takes it. */}
-        <button type="submit" className="primaryButton testerPrimary">
-          {copy.tape.next}
-        </button>
-        <button type="button" className="testerLink" onClick={props.onBack}>
-          {copy.back}
-        </button>
-      </form>
-    </section>
-  );
-}
-
-function ChoiceGroup<T extends string>(props: {
-  readonly name: string;
-  readonly legend: string;
-  readonly options: readonly T[];
-  readonly labels: Readonly<Record<T, string>>;
-  readonly value: T | null;
-  readonly showError: boolean;
-  readonly onChange: (value: T) => void;
-}) {
-  const missing = props.showError && props.value === null;
-  const errId = `${props.name}-error`;
-  return (
-    <fieldset
-      className="testerFieldset"
-      aria-describedby={missing ? errId : undefined}
-    >
-      <legend className="testerLegend">{props.legend}</legend>
-      <div className="testerChoices">
-        {props.options.map((option, k) => (
-          <label key={option} className="testerChoice">
-            <input
-              type="radio"
-              name={props.name}
-              required
-              checked={props.value === option}
-              aria-invalid={missing && k === 0 ? true : undefined}
-              onChange={() => props.onChange(option)}
-            />
-            <span>{props.labels[option]}</span>
-          </label>
-        ))}
-      </div>
-      {missing && (
-        <p id={errId} className="testerError" role="alert">
-          {copy.conditions.chooseOne}
-        </p>
-      )}
-    </fieldset>
-  );
-}
-
-function ConditionsStep(props: {
-  readonly headingRef: HeadingRef;
-  readonly draft: ConditionsDraft;
-  readonly tried: boolean;
-  readonly onChange: (draft: ConditionsDraft) => void;
-  readonly onStart: (form: HTMLFormElement | null) => void;
-  readonly onEditTape: () => void;
-  /** The choices shown are the last sent shot's: say so. */
-  readonly carried: boolean;
-  /** The phone model the browser told, or null. */
-  readonly autoModel: string | null;
-  /** Whether this shot's processed photo is sent (this step's box: ticked for the first shot, an untick carries over). */
-  readonly photo: boolean;
-  readonly onPhotoChange: (photo: boolean) => void;
-  /** The hand the tape values are for, for the reminder. */
-  readonly tapeHand: "left" | "right" | null;
-}) {
-  const { draft, tried, onChange } = props;
-  const c = copy.conditions;
-  const phoneBad = tried && !phoneModelAllowed(draft.phoneModel);
-  const phoneAuto =
-    props.autoModel !== null && draft.phoneModel === props.autoModel;
-  const formRef = useRef<HTMLFormElement>(null);
-  return (
-    <section>
-      <h1 ref={props.headingRef} tabIndex={-1} className="testerTitle">
-        {c.title}
-      </h1>
-      {props.carried && (
-        <p className="testerNote" data-testid="tester-carried-note">
-          {c.carried}
-        </p>
-      )}
-      <form
-        ref={formRef}
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          props.onStart(formRef.current);
-        }}
-      >
-        <div className="testerField">
-          <label className="testerLabel" htmlFor="tester-phone-model">
-            {c.phoneModel}
-          </label>
-          <input
-            id="tester-phone-model"
-            className="testerInput"
-            name="tester-phone-model"
-            maxLength={40}
-            autoComplete="off"
-            aria-required
-            value={draft.phoneModel}
-            aria-invalid={phoneBad || undefined}
-            aria-describedby={
-              phoneBad
-                ? "tester-phone-model-help tester-phone-model-error"
-                : "tester-phone-model-help"
-            }
-            onChange={(e) => onChange({ ...draft, phoneModel: e.target.value })}
-          />
-          <p id="tester-phone-model-help" className="testerHint">
-            {phoneAuto ? c.phoneModelAuto : c.phoneModelHelp}
-          </p>
-          {phoneBad && (
-            <p
-              id="tester-phone-model-error"
-              className="testerError"
-              role="alert"
-            >
-              {c.phoneModelInvalid}
-            </p>
-          )}
         </div>
-        <ChoiceGroup
-          name="tester-surface"
-          legend={c.surface}
-          options={TESTER_SURFACES}
-          labels={c.surfaces}
-          value={draft.surface}
-          showError={tried}
-          onChange={(surface) => onChange({ ...draft, surface })}
-        />
-        <ChoiceGroup
-          name="tester-lighting"
-          legend={c.lighting}
-          options={TESTER_LIGHTING}
-          labels={c.lightings}
-          value={draft.lighting}
-          showError={tried}
-          onChange={(lighting) => onChange({ ...draft, lighting })}
-        />
-        <ChoiceGroup
-          name="tester-reference"
-          legend={c.reference}
-          options={REFERENCES_OFFERED}
-          labels={c.references}
-          value={draft.reference}
-          showError={tried}
-          onChange={(reference) =>
-            onChange({
-              ...draft,
-              reference,
-              cardType: reference === "card" ? draft.cardType : null,
-            })
-          }
-        />
-        {draft.reference === "card" && (
-          <ChoiceGroup
-            name="tester-card-type"
-            legend={c.cardType}
-            options={TESTER_CARD_TYPES}
-            labels={c.cardTypes}
-            value={draft.cardType}
-            showError={tried}
-            onChange={(cardType) => onChange({ ...draft, cardType })}
-          />
+      </fieldset>
+      <MeasureCard
+        field="handLength"
+        label={t.handLength}
+        help={t.handLengthHelp}
+        placeholder={t.handLengthPlaceholder}
+        value={draft.handLength}
+        error={errors.handLength}
+        enterKeyHint="next"
+        onChange={(handLength) => onChange({ ...draft, handLength })}
+      />
+      <MeasureCard
+        field="palmWidth"
+        label={t.palmWidth}
+        help={t.palmWidthHelp}
+        placeholder={t.palmWidthPlaceholder}
+        value={draft.palmWidth}
+        error={errors.palmWidth}
+        enterKeyHint="done"
+        onChange={(palmWidth) => onChange({ ...draft, palmWidth })}
+      />
+      <div aria-live="polite">
+        {looksSwapped(draft) && (
+          <p className="manualEntry-warn testerSwapped">{t.swapped}</p>
         )}
-        <label className="testerCheck">
-          <input
-            type="checkbox"
-            checked={props.photo}
-            aria-describedby="tester-shot-photo-state"
-            onChange={(e) => props.onPhotoChange(e.target.checked)}
-          />
-          <span>
-            {c.photo}
-            <span id="tester-shot-photo-state" className="testerHint">
-              {props.photo ? c.photoOn : c.photoOff}
-            </span>
+      </div>
+      <p className="testerNote">{t.note}</p>
+      <label className="testerPhoto">
+        <span className="testerPhotoText">
+          <span className="testerPhotoName">{t.photo}</span>
+          <span className="testerPhotoState" id="tester-photo-state">
+            {props.photo ? t.photoOn : t.photoOff}
           </span>
-        </label>
-        {draft.reference && <p className="testerNote">{c.referenceReminder}</p>}
-        {props.tapeHand && (
-          <p className="testerNote" data-testid="tester-hand-reminder">
-            {c.handReminder(
-              props.tapeHand === "left" ? copy.tape.left : copy.tape.right,
-            )}
-          </p>
-        )}
-        <button type="submit" className="primaryButton testerPrimary">
-          {c.start}
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          className="testerSwitch"
+          checked={props.photo}
+          aria-describedby="tester-photo-state"
+          onChange={(e) => props.onPhotoChange(e.target.checked)}
+        />
+      </label>
+      <div className="testerSpacer" />
+      <div className="answerActions">
+        <button type="submit" className="answerPrimary">
+          {t.next}
         </button>
-        <button type="button" className="testerLink" onClick={props.onEditTape}>
-          {c.editTape}
-        </button>
-      </form>
-    </section>
+      </div>
+    </form>
   );
 }
 
@@ -1147,15 +1038,27 @@ function ResultStep(props: {
   readonly shot: ShotResult;
   readonly tape: TesterTape;
   readonly send: SendState;
+  readonly sentCount: number;
   readonly photoDropped: boolean;
   readonly onRetry: () => void;
   readonly onSendWithoutPhoto: () => void;
-  readonly onNext: () => void;
+  readonly onAnother: () => void;
+  /** The photo switch for the next shot (the same choice as the tape page's). */
+  readonly photo: boolean;
+  readonly onPhotoChange: (photo: boolean) => void;
+  readonly onEditTape: () => void;
+  readonly onDone: () => void;
   /** Null in open mode: there is no code to type again. */
   readonly onReenterCode: (() => void) | null;
 }) {
   const r = copy.result;
   const { shot, tape, send } = props;
+  const working =
+    send.kind === "idle" ||
+    send.kind === "preparing" ||
+    send.kind === "sending";
+  const failed = send.kind === "failed" || send.kind === "mismatch";
+  const sent = send.kind === "sent";
   const rows =
     shot.kind === "measured" && send.kind !== "mismatch"
       ? ([
@@ -1171,115 +1074,182 @@ function ResultStep(props: {
           ],
         ] as const)
       : null;
-  const failed = send.kind === "failed" || send.kind === "mismatch";
-  const status =
-    send.kind === "preparing"
-      ? r.preparing
-      : send.kind === "sending" || send.kind === "idle"
-        ? r.sending
-        : send.kind === "sent"
-          ? shot.kind === "gaveUp"
-            ? r.gaveUpSent
-            : r.sent
-          : send.kind === "mismatch"
-            ? send.what === "hand"
-              ? r.handMismatch
-              : r.referenceMismatch
-            : send.outcome === "too-many"
-              ? r.failedTooMany
-              : send.outcome === "invalid"
-                ? r.failedInvalid
-                : send.outcome === "code"
-                  ? props.onReenterCode
-                    ? r.failedCode
-                    : r.failedClosed
-                  : send.outcome === "unavailable"
-                    ? r.failedUnavailable
-                    : r.failed;
+  const title =
+    shot.kind === "gaveUp"
+      ? sent
+        ? r.gaveUpTitle
+        : working
+          ? r.workingTitle
+          : r.failedTitle
+      : sent
+        ? r.sentTitle
+        : working
+          ? r.workingTitle
+          : r.failedTitle;
+  const problem =
+    send.kind === "mismatch"
+      ? send.what === "hand"
+        ? r.handMismatch
+        : r.noReference
+      : send.kind === "failed"
+        ? send.outcome === "too-many"
+          ? r.failedTooMany
+          : send.outcome === "invalid"
+            ? r.failedInvalid
+            : send.outcome === "code"
+              ? props.onReenterCode
+                ? r.failedCode
+                : r.failedClosed
+              : send.outcome === "unavailable"
+                ? r.failedUnavailable
+                : r.failed
+        : null;
+  // The one fix a failure offers, inside its banner (the page keeps one primary button).
+  const fix =
+    send.kind === "failed"
+      ? send.outcome === "code" && props.onReenterCode
+        ? { label: r.reenterCode, run: props.onReenterCode }
+        : send.outcome === "network" || send.outcome === "too-many"
+          ? { label: r.retry, run: props.onRetry }
+          : send.outcome === "unavailable"
+            ? { label: r.sendWithoutPhoto, run: props.onSendWithoutPhoto }
+            : null
+      : null;
+  const canShootAgain =
+    sent ||
+    send.kind === "mismatch" ||
+    (send.kind === "failed" && send.outcome === "invalid");
   return (
-    <section>
-      <h1 ref={props.headingRef} tabIndex={-1} className="testerTitle">
-        {shot.kind === "gaveUp" ? r.gaveUpTitle : r.title}
+    <>
+      <div
+        className="testerBadge"
+        data-state={sent ? "sent" : failed ? "failed" : "working"}
+        aria-hidden="true"
+      >
+        {sent ? (
+          <CheckIcon width={30} height={30} />
+        ) : failed ? (
+          <span className="testerBadgeMark">!</span>
+        ) : (
+          <span className="testerSpinner" />
+        )}
+      </div>
+      <h1
+        ref={props.headingRef}
+        tabIndex={-1}
+        className="answerTitle testerCentered"
+      >
+        {title}
       </h1>
-      {rows && (
-        <table className="testerTable" data-testid="tester-result-table">
-          <thead>
-            <tr>
-              <th scope="col">
-                <span className="visuallyHidden">{r.item}</span>
-              </th>
-              <th scope="col">{r.app}</th>
-              <th scope="col">{r.tape}</th>
-              <th scope="col">{r.diff}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(([label, app, tapeMm]) => (
-              <tr key={label}>
-                <th scope="row">{label}</th>
-                <td>{r.mmValue(app.toFixed(1))}</td>
-                <td>{r.mmValue(tapeMm.toFixed(1))}</td>
-                <td data-testid="tester-diff">
-                  {r.mmValue(formatDiffMm(app, tapeMm))}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
       <p
-        className={`testerStatus${failed ? " testerStatusError" : ""}`}
-        role={failed ? "alert" : "status"}
-        aria-live={failed ? "assertive" : "polite"}
+        className="answerSubtitle testerCentered"
+        role="status"
+        aria-live="polite"
         data-testid="tester-send-status"
       >
-        {status}
+        {working
+          ? send.kind === "preparing"
+            ? r.preparing
+            : r.sending
+          : sent
+            ? shot.kind === "gaveUp"
+              ? r.gaveUpLead
+              : r.count(props.sentCount)
+            : ""}
       </p>
-      {send.kind === "sent" && props.photoDropped && (
-        <p className="testerHint">{r.noPhoto}</p>
+      {rows && (
+        <>
+          <table className="testerTable" data-testid="tester-result-table">
+            <thead>
+              <tr>
+                <th scope="col">{r.item}</th>
+                <th scope="col">{r.app}</th>
+                <th scope="col">{r.tape}</th>
+                <th scope="col">{r.diff}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([label, app, tapeMm]) => (
+                <tr key={label}>
+                  <th scope="row">{label}</th>
+                  <td>{app.toFixed(1)}</td>
+                  <td>{tapeMm.toFixed(1)}</td>
+                  <td className="testerDiff" data-testid="tester-diff">
+                    {formatDiffMm(app, tapeMm)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="testerNote">{r.unitNote}</p>
+        </>
       )}
-      {send.kind === "failed" &&
-        send.outcome === "code" &&
-        props.onReenterCode && (
+      {sent && props.photoDropped && <p className="testerNote">{r.noPhoto}</p>}
+      <div className="testerSpacer" />
+      <div className="answerActions">
+        {problem && (
+          <div className="answerError" role="alert">
+            <p>{problem}</p>
+            {fix && (
+              <button
+                type="button"
+                className="answerErrorRetake"
+                onClick={fix.run}
+              >
+                {fix.label}
+              </button>
+            )}
+          </div>
+        )}
+        {canShootAgain && (
+          <label className="testerPhoto testerPhotoNext">
+            <span className="testerPhotoText">
+              <span className="testerPhotoName">{r.nextPhoto}</span>
+              <span className="testerPhotoState" id="tester-next-photo-state">
+                {props.photo ? copy.tape.photoOn : copy.tape.photoOff}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              className="testerSwitch"
+              checked={props.photo}
+              aria-describedby="tester-next-photo-state"
+              onChange={(e) => props.onPhotoChange(e.target.checked)}
+            />
+          </label>
+        )}
+        {canShootAgain && (
           <button
             type="button"
-            className="primaryButton testerPrimary"
-            onClick={props.onReenterCode}
+            className="answerPrimary"
+            data-testid="tester-next"
+            onClick={props.onAnother}
           >
-            {r.reenterCode}
+            {sent ? r.another : r.retake}
           </button>
         )}
-      {send.kind === "failed" &&
-        (send.outcome === "network" || send.outcome === "too-many") && (
+        {(sent || failed) && (
           <button
             type="button"
-            className="primaryButton testerPrimary"
-            onClick={props.onRetry}
+            className="answerSkip"
+            data-testid="tester-edit-tape"
+            onClick={props.onEditTape}
           >
-            {r.retry}
+            {r.editTape}
           </button>
         )}
-      {send.kind === "failed" && send.outcome === "unavailable" && (
-        <button
-          type="button"
-          className="primaryButton testerPrimary"
-          onClick={props.onSendWithoutPhoto}
-        >
-          {r.sendWithoutPhoto}
-        </button>
-      )}
-      {(send.kind === "sent" ||
-        send.kind === "mismatch" ||
-        (send.kind === "failed" && send.outcome === "invalid")) && (
-        <button
-          type="button"
-          className="primaryButton testerPrimary"
-          data-testid="tester-next"
-          onClick={props.onNext}
-        >
-          {send.kind === "sent" ? r.next : r.retake}
-        </button>
-      )}
-    </section>
+        {sent && (
+          <button
+            type="button"
+            className="answerSkip"
+            data-testid="tester-done"
+            onClick={props.onDone}
+          >
+            {r.done}
+          </button>
+        )}
+      </div>
+    </>
   );
 }

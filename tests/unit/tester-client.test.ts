@@ -12,6 +12,8 @@ import {
   testerAnonIdSchema,
   testerCodeSchema,
   testerParticipantSchema,
+  TESTER_CONSENT_V2,
+  TESTER_CONSENT_V3,
   testerRecordSchema,
 } from "../../src/lib/contracts/tester";
 import { newAnonId } from "../../src/client/tester/send";
@@ -19,7 +21,7 @@ import {
   buildTesterRecord,
   giveUpCaptureMode,
   handMatches,
-  referenceMatches,
+  referenceOf,
 } from "../../src/client/tester/record";
 import { TESTER_CONTACT_EMAIL, testerCopy } from "../../src/lib/tester/copy";
 import { buildTourSteps } from "../../src/client/camera/tour/tourModel";
@@ -30,14 +32,17 @@ import {
 import {
   EMPTY_TAPE,
   buildTape,
+  draftOf,
+  errorsStillShown,
   formatDiffMm,
-  needsRecheck,
+  looksSwapped,
   parseTapeMm,
   tapeAverage,
   type TapeDraft,
 } from "../../src/client/tester/tape";
 import {
   detectPhoneModel,
+  genericPhoneModel,
   phoneModelAllowed,
 } from "../../src/lib/tester/phoneModel";
 import { addDays, taipeiDay } from "../../src/server/tester/day";
@@ -45,6 +50,35 @@ import { testerPhotoCutoffDay } from "../../src/server/tester/purge";
 import { RECORD } from "./fixtures/tester-record";
 
 describe("tester contract", () => {
+  it("takes a flow v2 record: consent v3, one reading each, no surface or lighting", () => {
+    const { surface: _s, lighting: _l, ...rest } = RECORD;
+    void _s;
+    void _l;
+    const v2: unknown = {
+      ...rest,
+      consent: TESTER_CONSENT_V3,
+      tape: {
+        hand: "right",
+        handLength: { a: { first: 188.5 } },
+        palmWidth: { a: { first: 84 } },
+      },
+    };
+    expect(testerRecordSchema.safeParse(v2).success).toBe(true);
+  });
+
+  it("still takes flow v1's consent version and refuses any other", () => {
+    expect(
+      testerRecordSchema.safeParse({ ...RECORD, consent: TESTER_CONSENT_V2 })
+        .success,
+    ).toBe(true);
+    expect(
+      testerRecordSchema.safeParse({
+        ...RECORD,
+        consent: "tester-consent-v1-draft",
+      }).success,
+    ).toBe(false);
+  });
+
   it("accepts the reference record", () => {
     expect(testerRecordSchema.safeParse(RECORD).success).toBe(true);
   });
@@ -62,10 +96,10 @@ describe("tester contract", () => {
     ).toBe(true);
   });
 
-  it("cardType is required for a card and only for a card", () => {
+  it("cardType is optional for a card (flow v2) and only for a card", () => {
     expect(
       testerRecordSchema.safeParse({ ...RECORD, reference: "card" }).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       testerRecordSchema.safeParse({
         ...RECORD,
@@ -132,7 +166,7 @@ describe("zero attempts", () => {
   });
 });
 
-describe("referenceMatches", () => {
+describe("referenceOf (flow v2: the reference the camera used)", () => {
   const paper = (paperSize: "a4" | "letter") => ({
     method: "paper-edge" as const,
     paperSize,
@@ -141,20 +175,20 @@ describe("referenceMatches", () => {
     parallaxCorrected: false as const,
   });
   const card = { method: "card-edge" } as unknown as Parameters<
-    typeof referenceMatches
-  >[1];
+    typeof referenceOf
+  >[0];
 
-  it("accepts the declared paper size on paper, and the card on the card", () => {
-    expect(referenceMatches("a4", paper("a4"), "paper")).toBe(true);
-    expect(referenceMatches("letter", paper("letter"), null)).toBe(true);
-    expect(referenceMatches("card", card, "card")).toBe(true);
+  it("reads the sheet size from a paper calibration and the card from a card one", () => {
+    expect(referenceOf(paper("a4"))).toBe("a4");
+    expect(referenceOf(paper("letter"))).toBe("letter");
+    expect(referenceOf(card)).toBe("card");
   });
 
-  it("refuses another paper size, paper for a card, or a card photo for paper", () => {
-    expect(referenceMatches("a4", paper("letter"), "paper")).toBe(false);
-    expect(referenceMatches("card", paper("a4"), "paper")).toBe(false);
-    expect(referenceMatches("a4", card, "card")).toBe(false);
-    expect(referenceMatches("a4", paper("a4"), "card")).toBe(false);
+  it("has none for a calibration without a reference", () => {
+    const typed = { method: "user-length" } as unknown as Parameters<
+      typeof referenceOf
+    >[0];
+    expect(referenceOf(typed)).toBeNull();
   });
 });
 
@@ -171,74 +205,81 @@ describe("tape form", () => {
 
   const filled: TapeDraft = {
     hand: "left",
-    handLength: {
-      a: { first: "188", second: "189" },
-      b: { first: "", second: "" },
-    },
-    palmWidth: {
-      a: { first: "84", second: "85" },
-      b: { first: "85", second: "86" },
-    },
-    palmWidthEdge: "",
+    handLength: "188",
+    palmWidth: "70.5",
   };
 
-  it("builds the contract's tape, B only where typed", () => {
-    const built = buildTape(filled);
-    expect(built).toEqual({
+  it("builds the contract's tape from one reading each (flow v2)", () => {
+    expect(buildTape(filled)).toEqual({
       ok: true,
       tape: {
         hand: "left",
-        handLength: { a: { first: 188, second: 189 } },
-        palmWidth: {
-          a: { first: 84, second: 85 },
-          b: { first: 85, second: 86 },
-        },
+        handLength: { a: { first: 188 } },
+        palmWidth: { a: { first: 70.5 } },
       },
     });
   });
 
-  it("reports what is missing or wrong", () => {
+  it("reports what is missing or wrong, per field", () => {
     const built = buildTape(EMPTY_TAPE);
     expect(built.ok).toBe(false);
     if (built.ok) return;
-    expect(built.errors.hand).toBe("handRequired");
-    expect(built.errors["handLength.a.first"]).toBe("required");
-    const half = buildTape({
-      ...filled,
-      palmWidth: { ...filled.palmWidth, b: { first: "85", second: "" } },
+    expect(built.errors).toEqual({
+      hand: "handRequired",
+      handLength: "required",
+      palmWidth: "required",
     });
-    expect(half.ok ? null : half.errors["palmWidth.b.second"]).toBe(
-      "pairIncomplete",
-    );
+    const bad = buildTape({ ...filled, palmWidth: "7" });
+    expect(bad.ok ? null : bad.errors).toEqual({ palmWidth: "invalid" });
   });
 
-  it("asks for a re-measure past 3 mm apart, never at exactly 3", () => {
-    expect(needsRecheck({ first: "188", second: "191" })).toBe(false);
-    expect(needsRecheck({ first: "188", second: "191.1" })).toBe(true);
-    expect(needsRecheck({ first: "188", second: "" })).toBe(false);
+  it("a shown error goes once its field is fixed, and no new one appears", () => {
+    const shown = { handLength: "required", palmWidth: "required" } as const;
+    expect(
+      errorsStillShown(shown, { ...EMPTY_TAPE, handLength: "185" }),
+    ).toEqual({ palmWidth: "required" });
+    expect(errorsStillShown({}, EMPTY_TAPE)).toEqual({});
   });
 
-  it("averages every reading and prints a signed difference", () => {
+  it("hints when the two values look swapped, never otherwise", () => {
+    expect(
+      looksSwapped({ hand: "right", handLength: "70", palmWidth: "185" }),
+    ).toBe(true);
+    expect(looksSwapped(filled)).toBe(false);
+    expect(looksSwapped({ ...filled, palmWidth: "" })).toBe(false);
+  });
+
+  it("a built tape can be edited again as typed", () => {
+    const built = buildTape(filled);
+    if (!built.ok) throw new Error("expected a tape");
+    expect(draftOf(built.tape)).toEqual(filled);
+  });
+
+  it("averages every reading there is and prints a signed difference", () => {
     expect(
       tapeAverage({
         a: { first: 84, second: 85 },
         b: { first: 85, second: 86 },
       }),
     ).toBe(85);
+    expect(tapeAverage({ a: { first: 70.5 } })).toBe(70.5);
     expect(formatDiffMm(190.24, 188.5)).toBe("+1.7");
     expect(formatDiffMm(188.5, 190)).toBe("−1.5");
     expect(formatDiffMm(188.52, 188.5)).toBe("0.0");
   });
 });
 
-describe("buildTesterRecord", () => {
-  const tape = RECORD.tape;
-  const conditions = {
+describe("buildTesterRecord (flow v2)", () => {
+  const tape = {
+    hand: "right",
+    handLength: { a: { first: 188.5 } },
+    palmWidth: { a: { first: 70 } },
+  } as const;
+  const shot = {
+    shotId: RECORD.shotId,
+    tape,
     phoneModel: "  Pixel 8 ",
-    surface: "wood",
-    lighting: "dim",
     reference: "a4",
-    deliberatelyPoor: true,
   } as const;
   const measured = {
     handLengthMm: 190.2,
@@ -247,27 +288,30 @@ describe("buildTesterRecord", () => {
     calibrationMethod: "paper-edge",
   };
 
-  it("one measured attempt is a first-try success", () => {
+  it("one measured attempt is a first-try success, under consent v3, with no conditions", () => {
     const r = buildTesterRecord({
-      shotId: RECORD.shotId,
-      tape,
-      conditions,
+      ...shot,
       attempts: [{ measured: true, captureMode: "camera", failureCodes: [] }],
       captureMode: "camera",
       measured,
       photo: { widthPx: 640, heightPx: 480 },
     });
+    expect(r.consent).toBe(TESTER_CONSENT_V3);
     expect(r.firstTryOk).toBe(true);
     expect(r.attempts).toBe(1);
     expect(r.phoneModel).toBe("Pixel 8");
+    expect(r.reference).toBe("a4");
     expect(r.photo).toEqual({ widthPx: 640, heightPx: 480 });
+    expect(r.surface).toBeUndefined();
+    expect(r.lighting).toBeUndefined();
+    expect(r.cardType).toBeUndefined();
+    expect(r.deliberatelyPoor).toBe(false);
   });
 
   it("collects every failure code in order and counts the attempts", () => {
     const r = buildTesterRecord({
-      shotId: RECORD.shotId,
-      tape,
-      conditions: { ...conditions, reference: "card", cardType: "transit" },
+      ...shot,
+      reference: "card",
       attempts: [
         { measured: false, captureMode: "upload", failureCodes: ["NO_HAND"] },
         {
@@ -283,14 +327,12 @@ describe("buildTesterRecord", () => {
     expect(r.attempts).toBe(3);
     expect(r.firstTryOk).toBe(false);
     expect(r.failureCodes).toEqual(["NO_HAND", "PAPER_NOT_FOUND", "LOW_LIGHT"]);
-    expect(r.cardType).toBe("transit");
+    expect(r.reference).toBe("card");
   });
 
   it("giving up sends no measurement and no photo; with no analysis at all, zero attempts", () => {
     const r = buildTesterRecord({
-      shotId: RECORD.shotId,
-      tape,
-      conditions: { ...conditions, cardType: "transit" },
+      ...shot,
       attempts: [],
       captureMode: "camera",
       photo: { widthPx: 640, heightPx: 480 },
@@ -298,10 +340,36 @@ describe("buildTesterRecord", () => {
     expect(r.gaveUp).toBe(true);
     expect(r.measured).toBeUndefined();
     expect(r.photo).toBeUndefined();
-    expect(r.cardType).toBeUndefined();
     expect(r.attempts).toBe(0);
     expect(r.firstTryOk).toBe(false);
     expect(r.failureCodes).toEqual([]);
+  });
+});
+
+describe("phone model when the browser tells none (flow v2)", () => {
+  it("records only the kind of device", () => {
+    expect(
+      genericPhoneModel(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15",
+      ),
+    ).toBe("iPhone");
+    expect(
+      genericPhoneModel("Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)"),
+    ).toBe("iPad");
+    expect(
+      genericPhoneModel(
+        "Mozilla/5.0 (Linux; Android 15; K) AppleWebKit/537.36",
+      ),
+    ).toBe("Android");
+    expect(genericPhoneModel("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe(
+      "其他",
+    );
+    // iPadOS Safari reports a Mac; only the touch screen tells them apart.
+    const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
+    expect(genericPhoneModel(mac, 5)).toBe("iPad");
+    expect(genericPhoneModel(mac, 0)).toBe("其他");
+    for (const ua of ["iPhone", "iPad", "Android", "x"])
+      expect(phoneModelAllowed(genericPhoneModel(ua))).toBe(true);
   });
 });
 
@@ -455,44 +523,46 @@ describe("no page view on the tester page", () => {
   });
 });
 
-describe("the consent copy (candidate)", () => {
-  it("one agreement: the photo point says taking part includes the photo and each can be unticked", () => {
-    const photoPoint = testerCopy.consent.points.filter((p) =>
-      p.includes("照片"),
-    );
-    expect(
-      photoPoint.some(
-        (p) =>
-          p.includes("每一張都附上處理過的照片") &&
-          p.includes("在開始掃描前取消勾選"),
-      ),
-    ).toBe(true);
-    // No separate consent-step photo box any more.
+describe("the consent copy v3 (candidate)", () => {
+  const all = [
+    ...testerCopy.consent.points,
+    ...testerCopy.consent.details,
+  ].join("");
+
+  it("three short points, the rest folded; one agreement that includes the photo", () => {
+    expect(testerCopy.consent.points).toHaveLength(3);
     expect(Object.keys(testerCopy.consent)).not.toContain("photo");
-    expect(Object.keys(testerCopy.consent)).not.toContain("photoHint");
     expect(testerCopy.consent.agree).toBe(
       "我已滿 18 歲，同意以上說明（包括附上照片）",
     );
+    // The photo can still be turned off: the tape page's switch.
+    expect(all).toContain("不想附照片的話，可以在下一頁關掉");
+    expect(testerCopy.tape.photo).toBe("附上處理過的照片");
   });
 
-  it("open mode: the anonymous id is shown with how to keep it, and the age rule is a point", () => {
+  it("open mode: the anonymous id is shown with how to keep it, and the age rule is there", () => {
     const line = testerCopy.code.anonParticipant("WK7Q2M9XA");
     expect(line).toContain("WK7Q2M9XA");
     expect(line).toContain("要求刪除資料時需要它");
-    expect(testerCopy.consent.points.join("")).toContain("需年滿 18 歲");
-    expect(testerCopy.consent.points.join("")).not.toContain("P07");
+    expect(all).toContain("需年滿 18 歲");
+    expect(all).not.toContain("P07");
   });
 
-  it("the short consent still says what a person needs to decide", () => {
-    const all = testerCopy.consent.points.join("");
+  it("still says everything v2 promised", () => {
     for (const phrase of [
       "IP 的雜湊值（不是原始 IP），約一天內清除",
       `存在不公開的地方，${TESTER_PHOTO_RETENTION_DAYS} 天後刪除`,
       `一樣 ${TESTER_PHOTO_RETENTION_DAYS} 天後刪除照片`,
-      "掃描完成會直接送出",
+      "拍照完成會直接送出",
       "資料可能匯出到專案負責人的電腦",
-      "用卡片時把卡片塗黑",
+      "卡片會塗黑",
       `寄信到 ${TESTER_CONTACT_EMAIL}，附上你的代號`,
+      "請只拍你自己的手",
+      "資料只用來改善 Palmate 量手的準確度",
+      "數值保留到我們刪除或你要求刪除",
+      "掃描過程（嘗試次數、失敗原因）",
+      "紀錄上只有你的代號和日期",
+      "手機型號",
     ])
       expect(all, phrase).toContain(phrase);
   });

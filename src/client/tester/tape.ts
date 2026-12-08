@@ -1,40 +1,26 @@
 /**
  * The tester page's tape form, pure (candidate 未拍板; contract
- * src/lib/contracts/tester.ts): what was typed -> the contract's `tape`, the
- * "measure again" hint, and the averages the result screen compares with.
- * Unit-tested in tests/unit/tester-client.test.ts.
+ * src/lib/contracts/tester.ts): what was typed -> the contract's `tape`, and
+ * the averages the result screen compares with. Flow v2 (Kirby 2026-12-08:
+ * "改成量一次"): one reading of each measure, so the draft is one text per
+ * measure and the tape carries `a.first` only. Unit-tested in
+ * tests/unit/tester-client.test.ts.
  */
 import type { TesterRecord } from "../../lib/contracts/tester";
 
 export type TesterTape = TesterRecord["tape"];
 
-export interface PairDraft {
-  readonly first: string;
-  readonly second: string;
-}
-
-export interface MeasureDraft {
-  readonly a: PairDraft;
-  readonly b: PairDraft;
-}
-
 export interface TapeDraft {
   readonly hand: "left" | "right" | null;
-  readonly handLength: MeasureDraft;
-  readonly palmWidth: MeasureDraft;
-  readonly palmWidthEdge: string;
+  readonly handLength: string;
+  readonly palmWidth: string;
 }
 
-const EMPTY_PAIR: PairDraft = { first: "", second: "" };
 export const EMPTY_TAPE: TapeDraft = {
   hand: null,
-  handLength: { a: EMPTY_PAIR, b: EMPTY_PAIR },
-  palmWidth: { a: EMPTY_PAIR, b: EMPTY_PAIR },
-  palmWidthEdge: "",
+  handLength: "",
+  palmWidth: "",
 };
-
-/** Two readings of one measurer that differ by more than this ask for a re-measure (never blocks). */
-export const RECHECK_MM = 3;
 
 /**
  * A typed tape value: "" -> null, a number from 50 to 300 with at most one
@@ -49,39 +35,11 @@ export function parseTapeMm(raw: string): number | null | "invalid" {
   return value >= 50 && value <= 300 ? value : "invalid";
 }
 
-export type TapeFieldError = "required" | "invalid" | "pairIncomplete";
+export type TapeField = "hand" | "handLength" | "palmWidth";
+export type TapeFieldError = "required" | "invalid" | "handRequired";
 
-/** Field key -> its problem, for the form. Keys: `handLength.a.first`, ..., `palmWidthEdge`, `hand`. */
-export type TapeErrors = Partial<
-  Record<string, TapeFieldError | "handRequired">
->;
-
-function readPair(
-  draft: PairDraft,
-  key: string,
-  required: boolean,
-  errors: TapeErrors,
-): { first: number; second: number } | undefined {
-  const first = parseTapeMm(draft.first);
-  const second = parseTapeMm(draft.second);
-  if (first === "invalid") errors[`${key}.first`] = "invalid";
-  if (second === "invalid") errors[`${key}.second`] = "invalid";
-  if (first === "invalid" || second === "invalid") return undefined;
-  if (first === null && second === null) {
-    if (required) {
-      errors[`${key}.first`] = "required";
-      errors[`${key}.second`] = "required";
-    }
-    return undefined;
-  }
-  if (first === null || second === null) {
-    errors[`${key}.${first === null ? "first" : "second"}`] = required
-      ? "required"
-      : "pairIncomplete";
-    return undefined;
-  }
-  return { first, second };
-}
+/** Field -> its problem, for the form. */
+export type TapeErrors = Partial<Record<TapeField, TapeFieldError>>;
 
 /** The draft as the contract's `tape`, or the errors to show. */
 export function buildTape(
@@ -89,52 +47,76 @@ export function buildTape(
 ): { ok: true; tape: TesterTape } | { ok: false; errors: TapeErrors } {
   const errors: TapeErrors = {};
   if (!draft.hand) errors.hand = "handRequired";
-  const measure = (name: "handLength" | "palmWidth") => {
-    const a = readPair(draft[name].a, `${name}.a`, true, errors);
-    const b = readPair(draft[name].b, `${name}.b`, false, errors);
-    return a ? { a, ...(b ? { b } : {}) } : undefined;
+  const read = (field: "handLength" | "palmWidth") => {
+    const value = parseTapeMm(draft[field]);
+    if (value === null) errors[field] = "required";
+    else if (value === "invalid") errors[field] = "invalid";
+    return typeof value === "number" ? value : undefined;
   };
-  const handLength = measure("handLength");
-  const palmWidth = measure("palmWidth");
-  const edge = parseTapeMm(draft.palmWidthEdge);
-  if (edge === "invalid") errors.palmWidthEdge = "invalid";
+  const handLength = read("handLength");
+  const palmWidth = read("palmWidth");
   if (
-    Object.keys(errors).length > 0 ||
-    !handLength ||
-    !palmWidth ||
-    !draft.hand
+    !draft.hand ||
+    handLength === undefined ||
+    palmWidth === undefined ||
+    Object.keys(errors).length > 0
   )
     return { ok: false, errors };
   return {
     ok: true,
     tape: {
       hand: draft.hand,
-      handLength,
-      palmWidth,
-      ...(typeof edge === "number" ? { palmWidthEdge: edge } : {}),
+      handLength: { a: { first: handLength } },
+      palmWidth: { a: { first: palmWidth } },
     },
   };
 }
 
-/** Whether a measurer's two typed readings differ by more than `RECHECK_MM`. */
-export function needsRecheck(draft: PairDraft): boolean {
-  const first = parseTapeMm(draft.first);
-  const second = parseTapeMm(draft.second);
-  return (
-    typeof first === "number" &&
-    typeof second === "number" &&
-    Math.abs(first - second) > RECHECK_MM + 1e-9
-  );
+/** The errors still standing in `shown` after an edit: a fixed field's error goes, no new one appears. */
+export function errorsStillShown(
+  shown: TapeErrors,
+  draft: TapeDraft,
+): TapeErrors {
+  if (Object.keys(shown).length === 0) return shown;
+  const built = buildTape(draft);
+  const still = built.ok ? {} : built.errors;
+  return Object.fromEntries(
+    Object.entries(shown).filter(([key]) => key in still),
+  ) as TapeErrors;
 }
 
-/** The mean of every reading of one measure (A's two, plus B's two when typed). */
+/**
+ * Whether the two values look typed into each other's box: the knuckle-base
+ * palm width is always well under the hand length (a hint, never a block).
+ */
+export function looksSwapped(draft: TapeDraft): boolean {
+  const length = parseTapeMm(draft.handLength);
+  const width = parseTapeMm(draft.palmWidth);
+  return typeof length === "number" && typeof width === "number"
+    ? width >= length
+    : false;
+}
+
+/**
+ * The mean of every reading of one measure: A's, plus B's when typed. Flow v2
+ * sends one reading; flow v1's records had two (contract: `second` optional).
+ */
 export function tapeAverage(measure: TesterTape["handLength"]): number {
   const values = [
     measure.a.first,
     measure.a.second,
     ...(measure.b ? [measure.b.first, measure.b.second] : []),
-  ];
+  ].filter((v): v is number => v !== undefined);
   return values.reduce((s, v) => s + v, 0) / values.length;
+}
+
+/** The draft a tape already built was typed as (to edit it again). */
+export function draftOf(tape: TesterTape): TapeDraft {
+  return {
+    hand: tape.hand,
+    handLength: String(tape.handLength.a.first),
+    palmWidth: String(tape.palmWidth.a.first),
+  };
 }
 
 /** App minus tape, rounded to 0.1 mm, signed ("+2.3" / "-1.0" / "0.0"). */
