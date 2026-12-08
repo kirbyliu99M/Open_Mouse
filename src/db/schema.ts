@@ -818,17 +818,21 @@ export const testerShots = pgTable(
     /** 1, or 2 when a second measurer's readings were typed. */
     measurers: smallint("measurers").notNull(),
     handLengthA1: tapeMm("hand_length_a1").notNull(),
-    handLengthA2: tapeMm("hand_length_a2").notNull(),
+    /** NULL since flow v2 (one reading, migration 0017). */
+    handLengthA2: tapeMm("hand_length_a2"),
     handLengthB1: tapeMm("hand_length_b1"),
     handLengthB2: tapeMm("hand_length_b2"),
     palmWidthA1: tapeMm("palm_width_a1").notNull(),
-    palmWidthA2: tapeMm("palm_width_a2").notNull(),
+    /** NULL since flow v2 (one reading, migration 0017). */
+    palmWidthA2: tapeMm("palm_width_a2"),
     palmWidthB1: tapeMm("palm_width_b1"),
     palmWidthB2: tapeMm("palm_width_b2"),
     palmWidthEdge: tapeMm("palm_width_edge"),
     phoneModel: text("phone_model").notNull(),
-    surface: text("surface").notNull(),
-    lighting: text("lighting").notNull(),
+    /** Flow v1 only; NULL since flow v2 (migration 0017). */
+    surface: text("surface"),
+    /** Flow v1 only; NULL since flow v2 (migration 0017). */
+    lighting: text("lighting"),
     reference: text("reference").notNull(),
     cardType: text("card_type"),
     deliberatelyPoor: boolean("deliberately_poor").notNull(),
