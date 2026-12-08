@@ -1,16 +1,15 @@
 /**
  * One shot's record (contract `testerRecordSchema`), pure: from the tape, the
- * shot's conditions, the attempts the camera reported, and the measured
- * result (absent when the tester gave up). Unit-tested in
+ * phone model, the reference the scan used, the attempts the camera reported,
+ * and the measured result (absent when the tester gave up). Flow v2 (Kirby
+ * 2026-12-08): no conditions page, so no surface, lighting or card type; the
+ * reference is the one chosen in the camera; consent text v3. Unit-tested in
  * tests/unit/tester-client.test.ts.
  */
 import {
-  TESTER_CONSENT_VERSION,
+  TESTER_CONSENT_V3,
   testerRecordSchema,
-  type TESTER_CARD_TYPES,
-  type TESTER_LIGHTING,
   type TESTER_REFERENCES,
-  type TESTER_SURFACES,
   type TesterRecord,
 } from "../../lib/contracts/tester";
 import {
@@ -20,14 +19,7 @@ import {
 import type { TesterScanAttempt } from "../camera/testerMode";
 import type { TesterTape } from "./tape";
 
-export interface ShotConditions {
-  readonly phoneModel: string;
-  readonly surface: (typeof TESTER_SURFACES)[number];
-  readonly lighting: (typeof TESTER_LIGHTING)[number];
-  readonly reference: (typeof TESTER_REFERENCES)[number];
-  readonly cardType?: (typeof TESTER_CARD_TYPES)[number];
-  readonly deliberatelyPoor: boolean;
-}
+export type TesterReference = (typeof TESTER_REFERENCES)[number];
 
 const MAX_ATTEMPTS = 50;
 const MAX_CODES = 50;
@@ -35,7 +27,9 @@ const MAX_CODES = 50;
 export function buildTesterRecord(input: {
   readonly shotId: string;
   readonly tape: TesterTape;
-  readonly conditions: ShotConditions;
+  readonly phoneModel: string;
+  /** The reference the scan used (a give-up: the one in use when it ended). */
+  readonly reference: TesterReference;
   readonly attempts: readonly TesterScanAttempt[];
   readonly captureMode: "camera" | "upload";
   /** Absent: the tester gave up. */
@@ -53,14 +47,14 @@ export function buildTesterRecord(input: {
     .filter((c) => /^[A-Z0-9_]{2,40}$/.test(c));
   // 0 only for a give-up before any analysis ended (the contract's rule).
   const attempts = Math.min(MAX_ATTEMPTS, input.attempts.length);
-  const { cardType, ...conditions } = input.conditions;
   return testerRecordSchema.parse({
-    consent: TESTER_CONSENT_VERSION,
+    consent: TESTER_CONSENT_V3,
     shotId: input.shotId,
     tape: input.tape,
-    ...conditions,
-    phoneModel: conditions.phoneModel.trim(),
-    ...(conditions.reference === "card" && cardType ? { cardType } : {}),
+    phoneModel: input.phoneModel.trim(),
+    reference: input.reference,
+    // Asked no more (Kirby 2026-11-12); the contract still wants the field.
+    deliberatelyPoor: false,
     captureMode: input.captureMode,
     attempts,
     firstTryOk: !gaveUp && attempts === 1,
@@ -81,27 +75,17 @@ export function buildTesterRecord(input: {
 }
 
 /**
- * Whether the scan used the reference the tester declared: a card shot is
- * calibrated on the card (`card-edge`) and its photo is in card mode; a paper
- * shot on the sheet's edges (`paper-edge`) of that very size. A mismatch is
- * not sent (the record's `reference` would be false).
+ * The reference a measured scan used, from its calibration: the card
+ * (`card-edge`), or the sheet (`paper-edge`) of its size. Null for anything
+ * else (a typed length has no reference; the tester camera never offers it).
  */
-export function referenceMatches(
-  reference: ShotConditions["reference"],
+export function referenceOf(
   calibration: ScanSubmission["calibration"],
-  photoMode: "paper" | "card" | null,
-): boolean {
-  if (reference === "card")
-    return (
-      calibrationMethodOf(calibration) === "card-edge" &&
-      (photoMode === null || photoMode === "card")
-    );
-  return (
-    "method" in calibration &&
-    calibration.method === "paper-edge" &&
-    calibration.paperSize === reference &&
-    (photoMode === null || photoMode === "paper")
-  );
+): TesterReference | null {
+  if (calibrationMethodOf(calibration) === "card-edge") return "card";
+  if ("method" in calibration && calibration.method === "paper-edge")
+    return calibration.paperSize;
+  return null;
 }
 
 /** A give-up's capture mode: the last analysed photo's, or the camera when none was. */

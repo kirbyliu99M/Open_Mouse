@@ -1,300 +1,369 @@
-/* The hidden data-tester page (/scan/tester, candidate 未拍板). Mobile first,
-   the site's tokens (tokens.css) and the scan's primary button (scan.css). */
+/*
+ * The hidden data-tester page, flow v2 (/scan/tester, candidate 未拍板,
+ * Kirby 2026-12-08). The page is built from the site's own parts: the
+ * question pages' layout, top bar, title and buttons (answer-pages.css), the
+ * typed-size form's hand toggle and number boxes (manual-entry.css), and the
+ * dark tokens (src/app/tokens.css). Only what those do not have is here.
+ * Mobile first, in rem so the page follows the text size.
+ */
 
-.testerMain {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 34rem;
-  margin: 0 auto;
-  padding: max(1.25rem, env(safe-area-inset-top)) 16px
-    max(2.5rem, env(safe-area-inset-bottom));
-  color: var(--text-primary);
-  background: var(--bg);
+/* The whole screen, as the question pages fill their dialog. The typed-size
+   form's variables are defined here too, so its boxes look the same. */
+.testerShell {
+  --me-surface: color-mix(in srgb, var(--text-primary) 7%, var(--bg));
+  --me-field: color-mix(in srgb, var(--text-primary) 4%, var(--bg));
+  --me-border: color-mix(in srgb, var(--text-primary) 45%, var(--me-surface));
+  --me-error: #ff9d90;
+  --me-warn: #f0c34d;
+  display: flex;
+  flex-direction: column;
+  /* Not the site's article column (globals.css `main`: 44rem wide, 18vh
+     above and below): the whole screen, like the question pages. */
+  max-width: none;
   min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text-primary);
 }
-
-.testerEyebrow {
-  margin: 0 0 0.5rem;
-  color: var(--text-tertiary);
-  font-size: 0.8125rem;
-  letter-spacing: 0.02em;
+.testerPage {
+  flex: 1 0 auto;
+  gap: 0;
 }
-
-.testerStepOf {
-  display: block;
-  margin-top: 0.125rem;
+.testerPage .answerTitle {
+  margin-top: 0.75rem;
 }
-
-.testerTitle {
-  margin: 0 0 0.75rem;
-  font-size: 1.5rem;
-  line-height: 1.25;
-  font-weight: 700;
-}
-.testerTitle:focus {
-  outline: none;
-}
-
-.testerLead {
-  margin: 0 0 1.25rem;
-  color: var(--text-secondary);
-  line-height: 1.6;
-}
-
-.testerPoints {
-  margin: 0 0 1.25rem;
-  padding-left: 1.25rem;
-  line-height: 1.65;
-  color: var(--text-secondary);
-}
-.testerPoints li + li {
-  margin-top: 0.5rem;
-}
-
-.testerField {
+/* A form fills the page the same way, so its button sits at the bottom. */
+.testerForm {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-  margin: 0 0 1.25rem;
+  flex: 1 0 auto;
 }
-
-.testerLabel,
-.testerLegend {
-  font-weight: 600;
-  font-size: 1rem;
+/* Pushes the actions to the bottom of a short page; a long one just scrolls. */
+.testerSpacer {
+  flex: 1 0 1.5rem;
 }
-
-.testerInput {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 44px;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--control-border);
-  border-radius: 12px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 1rem;
-}
-.testerInput:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 1px;
-}
-.testerInput[aria-invalid="true"] {
-  border-color: #ff6b5f;
-}
-
-.testerFieldset {
-  margin: 0 0 1.25rem;
-  padding: 0 0 1.25rem;
-  border: none;
-  border-bottom: 1px solid var(--hairline);
-  min-width: 0;
-}
-.testerLegend {
-  padding: 0;
-  margin-bottom: 0.5rem;
-}
-
-.testerHelpRow {
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-  margin-bottom: 0.75rem;
-}
-
-.testerFigure {
-  flex: none;
-  width: 64px;
-  padding: 6px;
-  border-radius: 12px;
-  background: #1c1c1e;
-}
-.testerFigure img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.testerPair {
-  margin: 0.75rem 0 0;
-  padding: 0;
-  border: none;
-  min-width: 0;
-}
-.testerPairTitle {
-  padding: 0;
-  margin: 0 0 0.375rem;
-  font-size: 0.9375rem;
-  color: var(--text-secondary);
-}
-.testerPairInputs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
-}
-
-.testerMm {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-width: 0;
-}
-.testerMmLabel {
-  font-size: 0.8125rem;
-  color: var(--text-tertiary);
-}
-.testerMmBox {
-  position: relative;
-  display: block;
-}
-.testerMmBox .testerInput {
-  padding-right: 2.5rem;
-}
-.testerUnit {
-  position: absolute;
-  right: 0.75rem;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-tertiary);
-  pointer-events: none;
-}
-
-.testerChoices {
-  display: flex;
-  flex-wrap: wrap;
+.testerPage .answerActions {
   gap: 0.5rem;
 }
-.testerChoice {
-  position: relative;
-  display: inline-flex;
-}
-.testerChoice input {
-  position: absolute;
-  opacity: 0;
-  inset: 0;
-  margin: 0;
-}
-.testerChoice span {
-  display: inline-flex;
+
+/* The Palmate mark and the page's name, above the first screens. */
+.testerEyebrow {
+  display: flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 1rem;
-  border: 1px solid var(--control-border);
-  border-radius: 999px;
+  gap: 0.5rem;
+  margin: 2rem 0 0;
+  color: var(--text-tertiary);
+  font-size: 0.8125rem;
 }
-.testerChoice input:checked + span {
-  background: var(--button-primary-bg);
-  color: var(--on-button-primary);
-  border-color: transparent;
-}
-/* Forced colors drop the fill: the chosen pill keeps a thick border and a check. */
-@media (forced-colors: active) {
-  .testerChoice input:checked + span {
-    border: 3px solid Highlight;
-    forced-color-adjust: none;
-    background: Highlight;
-    color: HighlightText;
-  }
-  .testerChoice input:checked + span::before {
-    content: "✓ ";
-  }
-}
-.testerChoice input:focus-visible + span {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 2px;
+.testerEyebrow img {
+  display: block;
+  width: 1.75rem;
+  height: 1.75rem;
 }
 
-.testerCheck {
+/* Consent: three short points with the camera's check icon, the rest folded. */
+.testerPoints {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.testerPoints li {
   display: flex;
   gap: 0.75rem;
   align-items: flex-start;
-  min-height: 44px;
-  margin: 0 0 1rem;
-  line-height: 1.5;
+  font-size: 0.9375rem;
+  line-height: 1.55;
 }
-.testerCheck input {
+.testerPointIcon {
   flex: none;
-  width: 22px;
-  height: 22px;
-  margin: 1px 0 0;
-  accent-color: var(--accent);
+  margin-top: 0.125rem;
+  color: var(--accent-text);
 }
-
-.testerHint {
-  display: block;
-  margin: 0.25rem 0 0;
+.testerParticipant {
+  margin: 1rem 0 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--me-surface);
+  color: var(--text-secondary);
   font-size: 0.875rem;
-  color: var(--text-tertiary);
   line-height: 1.5;
 }
-
-.testerNote {
-  margin: 0.5rem 0 0;
-  font-size: 0.875rem;
-  color: var(--accent-text);
-}
-
-.testerError {
-  margin: 0.25rem 0 0;
-  min-height: 1em;
-  font-size: 0.875rem;
-  color: #ff6b5f;
-}
-.testerError:empty {
-  min-height: 0;
-}
-
-.testerPrimary {
-  display: block;
-  width: 100%;
+.testerDetails {
   margin-top: 0.75rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.6;
 }
-
-.testerLink {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  margin-top: 0.5rem;
-  border: 1px solid transparent;
-  background: none;
+.testerDetails summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   color: var(--accent-text);
-  font: inherit;
+  font-size: 0.9375rem;
   cursor: pointer;
 }
-.testerLink:focus-visible {
+.testerDetails summary:focus-visible {
   outline: 2px solid var(--accent-text);
-  outline-offset: 2px;
-  border-radius: 8px;
+  outline-offset: 3px;
+  border-radius: 0.25rem;
+}
+.testerDetails ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
+.testerDetails li + li {
+  margin-top: 0.25rem;
+}
+.testerAgree {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.testerAgree input {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  accent-color: var(--button-primary-bg);
+}
+.testerAgree input:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
 }
 
+/* The code box. */
+.testerCodeField {
+  margin-top: 1.5rem;
+}
+
+/* Tape: the hand toggle, then one card per measure with the camera's hand drawing. */
+.testerHand {
+  margin-top: 1.25rem;
+}
+.testerMeasure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.875rem;
+  align-items: flex-start;
+  margin-top: 0.875rem;
+  padding: 0.875rem;
+  border-radius: 1rem;
+  background: var(--me-surface);
+}
+.testerFigure {
+  flex: none;
+  width: 4.5rem;
+  height: auto;
+  margin-top: 0.25rem;
+  color: var(--scan-muted, #b5b5bd);
+}
+.testerFigureGuide {
+  stroke: var(--accent-text);
+}
+/* Beside the drawing while it fits; under it on a narrow screen or at large
+   text, so the number box never gets squeezed. */
+.testerMeasureField {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+.testerSwapped {
+  margin-top: 0.75rem;
+}
+.testerNote {
+  margin: 0.75rem 0 0;
+  color: var(--text-tertiary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* The photo switch: one row, the state said in words under its name. */
+.testerPhoto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.5rem;
+  margin-top: 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--hairline);
+  cursor: pointer;
+}
+.testerPhotoText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.testerPhotoName {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.testerPhotoState {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+/* A native checkbox drawn as a switch: white when on, as a selected toggle. */
+.testerSwitch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 3.125rem;
+  height: 1.875rem;
+  margin: 0;
+  border: 1px solid var(--me-border);
+  border-radius: 999px;
+  background: var(--me-field);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+.testerSwitch::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+.testerSwitch:checked {
+  border-color: var(--button-primary-bg);
+  background: var(--button-primary-bg);
+}
+.testerSwitch:checked::after {
+  background: var(--on-button-primary);
+  transform: translateX(1.25rem);
+}
+.testerSwitch:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+}
+
+/* Result: a badge, the title, the comparison as a card. */
+.testerBadge {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  margin: 2.5rem auto 0;
+  border-radius: 50%;
+  color: #ffffff;
+}
+.testerBadge[data-state="sent"] {
+  background: var(--accent);
+}
+.testerBadge[data-state="failed"] {
+  border: 2px solid var(--me-error);
+  color: var(--me-error);
+}
+.testerBadge[data-state="working"] {
+  border: 1px solid var(--hairline);
+}
+.testerBadgeMark {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.testerSpinner {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 3px solid var(--hairline);
+  border-top-color: var(--text-primary);
+  border-radius: 50%;
+  animation: testerSpin 0.9s linear infinite;
+}
+@keyframes testerSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.testerCentered {
+  text-align: center;
+  text-wrap: balance;
+}
 .testerTable {
   width: 100%;
-  margin: 0 0 1rem;
+  margin-top: 1.75rem;
   border-collapse: collapse;
+  border-radius: 1rem;
+  background: var(--me-surface);
   font-variant-numeric: tabular-nums;
+  overflow: hidden;
 }
 .testerTable th,
 .testerTable td {
-  padding: 0.625rem 0.25rem;
-  border-bottom: 1px solid var(--hairline);
+  padding: 0.875rem 0.5rem;
   text-align: right;
-  font-size: 0.9375rem;
+  font-size: 1rem;
+  font-weight: 400;
+}
+.testerTable thead th {
+  padding-bottom: 0.625rem;
+  color: var(--text-tertiary);
+  font-size: 0.8125rem;
+  border-bottom: 1px solid var(--hairline);
 }
 .testerTable th[scope="row"],
 .testerTable thead th:first-child {
+  padding-left: 1rem;
   text-align: left;
 }
-.testerTable thead th {
-  color: var(--text-tertiary);
-  font-weight: 500;
-  font-size: 0.8125rem;
+.testerTable th:last-child,
+.testerTable td:last-child {
+  padding-right: 1rem;
+}
+.testerTable tbody tr + tr > * {
+  border-top: 1px solid var(--hairline);
+}
+.testerDiff {
+  color: var(--accent-text);
+}
+.testerTable + .testerNote {
+  margin-top: 0.5rem;
+}
+/* The result's photo switch sits right above 再拍一張. */
+.testerPhotoNext {
+  margin: 0 0 0.5rem;
 }
 
-.testerStatus {
-  margin: 0 0 0.5rem;
-  font-weight: 600;
+/* Reduced motion: no spin, no slide; the switch changes at once. */
+@media (prefers-reduced-motion: reduce) {
+  .testerSpinner {
+    animation: none;
+    border-top-color: var(--text-secondary);
+  }
+  .testerSwitch,
+  .testerSwitch::after {
+    transition: none;
+  }
 }
-.testerStatusError {
-  color: #ff6b5f;
+/* More contrast: solid edges where the page relies on a fill. */
+@media (prefers-contrast: more) {
+  .testerMeasure,
+  .testerParticipant,
+  .testerTable {
+    border: 1px solid var(--control-border);
+  }
+}
+@media (forced-colors: active) {
+  .testerSwitch {
+    appearance: auto;
+  }
+  .testerSwitch::after {
+    content: none;
+  }
+}
+:lang(zh-TW) .testerPage .answerTitle {
+  text-wrap: balance;
 }

@@ -23,6 +23,10 @@ import {
   handleTesterShot,
   type TesterDeps,
 } from "../../src/server/tester/service";
+import {
+  TESTER_CONSENT_V3,
+  type TesterRecord,
+} from "../../src/lib/contracts/tester";
 import { RECORD, SHOT } from "./fixtures/tester-record";
 import { count, migratedDatabase } from "./fixtures/pglite";
 import { syntheticJpeg } from "./helpers/synthetic-jpeg";
@@ -114,6 +118,41 @@ describe("tester_shots on Postgres", () => {
       ]),
     );
     expect(names.filter((n) => /_at$|time/.test(n))).toEqual([]);
+  });
+
+  it("stores a flow v2 shot: one reading each, no surface or lighting (migration 0017)", async () => {
+    const { pg, deps } = await world();
+    const { surface: _s, lighting: _l, photo: _p, ...rest } = RECORD;
+    void _s;
+    void _l;
+    void _p;
+    const v2: TesterRecord = {
+      ...rest,
+      consent: TESTER_CONSENT_V3,
+      tape: {
+        hand: "left",
+        handLength: { a: { first: 181 } },
+        palmWidth: { a: { first: 70.5 } },
+      },
+    };
+    const response = await handleTesterShot(
+      shotRequest(CODE, v2, false),
+      deps(new Date("2026-12-08T04:00:00Z")),
+    );
+    expect(response.status).toBe(201);
+    const { rows } = await pg.query<Record<string, unknown>>(
+      "SELECT * FROM tester_shots",
+    );
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    expect(row.consent_version).toBe(TESTER_CONSENT_V3);
+    expect(Number(row.hand_length_a1)).toBe(181);
+    expect(row.hand_length_a2).toBeNull();
+    expect(Number(row.palm_width_a1)).toBe(70.5);
+    expect(row.palm_width_a2).toBeNull();
+    expect(row.surface).toBeNull();
+    expect(row.lighting).toBeNull();
+    expect(row.measurers).toBe(1);
   });
 
   it("a repeated shotId stores nothing new, through the route and the table", async () => {

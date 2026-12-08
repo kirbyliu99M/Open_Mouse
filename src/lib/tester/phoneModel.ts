@@ -7,8 +7,9 @@
  *
  * `detectPhoneModel` fills the page's box where the browser tells the model
  * (User-Agent Client Hints: Chromium on Android, e.g. "SM-S9280", "Pixel 8";
- * Safari and Firefox tell nothing). The value only goes into the visible,
- * editable box: nothing is sent that the person did not see.
+ * Safari and Firefox tell nothing). Flow v2 (Kirby 2026-12-08) asks nothing:
+ * the model, or else the kind of device (`genericPhoneModel`), is recorded
+ * as is, and the consent text says the phone model is recorded.
  */
 import { commentText } from "../contracts/survey";
 
@@ -50,4 +51,20 @@ export async function detectPhoneModel(
   } catch {
     return null;
   }
+}
+
+/**
+ * What to record when the browser tells no model (Safari, Firefox): the kind
+ * of device only (Kirby 2026-12-08: "iPhone 只記 iPhone"), never asked.
+ */
+export function genericPhoneModel(
+  userAgent: string,
+  maxTouchPoints = 0,
+): string {
+  if (/iPhone/.test(userAgent)) return "iPhone";
+  if (/iPad/.test(userAgent)) return "iPad";
+  // iPadOS Safari reports a Mac; a Mac has no touch screen.
+  if (/Macintosh/.test(userAgent) && maxTouchPoints > 1) return "iPad";
+  if (/Android/.test(userAgent)) return "Android";
+  return "其他";
 }

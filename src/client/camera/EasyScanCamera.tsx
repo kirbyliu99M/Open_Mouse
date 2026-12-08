@@ -3080,8 +3080,9 @@ export default function EasyScanCamera({
   // chip calls `changePaperSize()` with no argument, main's A4 ↔ Letter.
   const selectReference = useCallback(
     (target: ScanReference) => {
-      // Tester mode: the reference is the one the tester declared.
-      if (testerRef.current) return;
+      // Tester mode with a declared reference (flow v1): that one, no other.
+      // Flow v2 declares none and chooses in the camera, as everyone does.
+      if (testerRef.current?.reference) return;
       // A shot being taken or measured keeps the mode it was taken in (card
       // flag on; with it off the chip is main's A4 ↔ Letter toggle as it was).
       if (
@@ -4391,9 +4392,12 @@ export default function EasyScanCamera({
 
   const exitToHome = useCallback(() => {
     stopStream();
-    // Tester mode: the tester page decides where the close button goes.
+    // Tester mode: the tester page decides where the close button goes, and
+    // learns the reference in use (a give-up records it).
     if (testerRef.current) {
-      testerRef.current.onExit();
+      testerRef.current.onExit(
+        cardModeRef.current ? "card" : paperSizeRef.current,
+      );
       return;
     }
     router.push("/");
@@ -5280,8 +5284,8 @@ export default function EasyScanCamera({
               </p>
             )}
             <div className="easyBottomRow">
-              {tester ? (
-                // Tester mode: the declared reference, not a menu.
+              {tester?.reference ? (
+                // Tester mode (flow v1): the declared reference, not a menu.
                 <span
                   className="easyLengthChip"
                   data-testid="tester-reference-chip"
@@ -5749,7 +5753,7 @@ export default function EasyScanCamera({
           cardModeAvailable={CARD_REFERENCE_ENABLED}
           noPaperEntry={noPaperLabel !== null}
           onReferenceChange={selectReference}
-          {...(tester ? { referenceLocked: true } : {})}
+          {...(tester?.reference ? { referenceLocked: true } : {})}
           {...(tester?.privacyNotice
             ? { finePrint: tester.privacyNotice }
             : {})}

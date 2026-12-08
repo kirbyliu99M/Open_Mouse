@@ -339,7 +339,8 @@ describe("handleTesterShot", () => {
     const bad: unknown[] = [
       { ...RECORD, consent: "other" },
       { ...RECORD, gaveUp: true },
-      { ...RECORD, reference: "card" },
+      // A card type with paper (flow v2 lets a card shot leave it out).
+      { ...RECORD, cardType: "transit" },
       { ...RECORD, firstTryOk: true },
       { ...RECORD, phoneModel: "call 0912345678" },
       { ...RECORD, phoneModel: "me@example.com" },

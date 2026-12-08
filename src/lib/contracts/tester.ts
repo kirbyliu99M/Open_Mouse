@@ -33,8 +33,13 @@
  * What is stored per shot (`tester_shots`):
  *   - participant id, consent version, the DAY (Asia/Taipei date) — no time;
  *   - tape values exactly as typed (mm, one decimal), hand, measurer count;
- *   - phone model as typed (≤ 40 chars, filtered like survey comments: no
- *     e-mail, phone numbers or URLs), surface, lighting, reference, card type;
+ *     since flow v2 (Kirby 2026-12-08: "改成量一次") each value is read once,
+ *     so the second reading is optional;
+ *   - phone model (≤ 40 chars, filtered like survey comments: no e-mail,
+ *     phone numbers or URLs; flow v2 fills it from the browser, never asks),
+ *     the reference the camera actually used; surface, lighting and card type
+ *     only from flow v1 (flow v2 drops the conditions page, Kirby 2026-12-08:
+ *     the photo keeps what they described);
  *   - outcome: first-try success, attempts, failure codes seen, gave-up flag;
  *   - what the app measured + model version + calibration method + capture mode;
  *   - optional photo: the SAME on-device preparation as error photos (crop to
@@ -55,7 +60,26 @@
  */
 import { z } from "zod";
 
-export const TESTER_CONSENT_VERSION = "tester-consent-v2-draft";
+/** Flow v1's consent text (seven points; photos included, Kirby 2026-11-10). */
+export const TESTER_CONSENT_V2 = "tester-consent-v2-draft";
+/**
+ * Flow v2's consent text (Kirby 2026-12-08: three short points, the rest
+ * behind 完整說明; same promises, photos included).
+ */
+export const TESTER_CONSENT_V3 = "tester-consent-v3-draft";
+/**
+ * The version flow v1 sends. Flow v2 sends `TESTER_CONSENT_V3`; the page
+ * names the version of the text it actually showed.
+ */
+export const TESTER_CONSENT_VERSION = TESTER_CONSENT_V2;
+/**
+ * Versions the server takes: a page opened before a deploy keeps sending the
+ * version it showed, and its record is still valid.
+ */
+export const TESTER_CONSENT_VERSIONS = [
+  TESTER_CONSENT_V2,
+  TESTER_CONSENT_V3,
+] as const;
 export const TESTER_PHOTO_RETENTION_DAYS = 180;
 
 export const TESTER_PAGE_PATH = "/scan/tester";
@@ -122,8 +146,11 @@ const tapeMm = z
     "one decimal at most",
   );
 
-/** One measurer's two readings. */
-const tapePair = z.strictObject({ first: tapeMm, second: tapeMm });
+/**
+ * One measurer's readings. Flow v1 asked for two; flow v2 asks for one
+ * (Kirby 2026-12-08), so `second` is optional.
+ */
+const tapePair = z.strictObject({ first: tapeMm, second: tapeMm.optional() });
 
 export const testerTapeSchema = z.strictObject({
   hand: z.enum(["left", "right"]),
@@ -139,14 +166,18 @@ const appMm = z.number().finite().min(0).max(400);
 
 export const testerRecordSchema = z
   .strictObject({
-    consent: z.literal(TESTER_CONSENT_VERSION),
+    consent: z.enum(TESTER_CONSENT_VERSIONS),
     /** Browser-generated UUID v4, the idempotency key. */
     shotId: z.string().uuid(),
     tape: testerTapeSchema,
     phoneModel: z.string().trim().min(1).max(40),
-    surface: z.enum(TESTER_SURFACES),
-    lighting: z.enum(TESTER_LIGHTING),
+    /** Flow v1 only: flow v2 no longer asks (Kirby 2026-12-08). */
+    surface: z.enum(TESTER_SURFACES).optional(),
+    /** Flow v1 only: flow v2 no longer asks (Kirby 2026-12-08). */
+    lighting: z.enum(TESTER_LIGHTING).optional(),
+    /** The reference the scan used (flow v2: chosen in the camera). */
     reference: z.enum(TESTER_REFERENCES),
+    /** Flow v1 only, and only with the card. */
     cardType: z.enum(TESTER_CARD_TYPES).optional(),
     /** Deliberately non-ideal shot (dark, tilted) asked for by the protocol. */
     deliberatelyPoor: z.boolean(),
@@ -181,8 +212,8 @@ export const testerRecordSchema = z
   .refine((r) => r.gaveUp === (r.measured === undefined), {
     message: "measured is required unless gaveUp, and absent when gaveUp",
   })
-  .refine((r) => (r.reference === "card") === (r.cardType !== undefined), {
-    message: "cardType is required for card and only for card",
+  .refine((r) => r.cardType === undefined || r.reference === "card", {
+    message: "cardType is only for card",
   })
   .refine((r) => r.firstTryOk === (r.attempts === 1 && !r.gaveUp), {
     message: "firstTryOk means one attempt that measured",
