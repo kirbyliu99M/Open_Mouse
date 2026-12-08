@@ -24,6 +24,7 @@ import { TESTER_CONSENT_V3 } from "../../src/lib/contracts/tester";
 import { testerCopy as copy } from "../../src/lib/tester/copy";
 import { inspectJpeg } from "../../src/lib/error-photo/jpeg";
 import { scanTourCopy } from "../../src/lib/copy/scan-tour";
+import { cardReferenceCopy } from "../../src/lib/copy/card-reference";
 import { dismissFirstRun } from "./fixtures/first-run";
 
 const DEMO = "/scan/tester/demo";
@@ -405,4 +406,118 @@ test("open mode: no code step; the browser's anonymous id is kept, shown, and se
   expect(sent.map((s) => s.code)).toEqual([id]);
   // The model the browser told is recorded; nothing was asked.
   expect(sent[0]!.record.phoneModel).toBe("SM-S9280");
+});
+
+test("a computer's upload screen offers the reference on the tester page only, and the upload is measured against it", async ({
+  browser,
+}) => {
+  // Hotfix 2026-12-08: the computer's upload screen had no reference choice,
+  // so an upload there always took the A4 paper path.
+  const context = await browser.newContext({
+    // The project emulates a Pixel 7; a computer has no touch screen.
+    viewport: { width: 1280, height: 800 },
+    isMobile: false,
+    hasTouch: false,
+    deviceScaleFactor: 1,
+    userAgent:
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    locale: "zh-TW",
+  });
+  const page = await context.newPage();
+  const records: Record<string, unknown>[] = [];
+  await page.route("**/api/scans**", (route) =>
+    route.fulfill({ status: 500, body: "{}" }),
+  );
+  await page.route("**/api/tester/shots", async (route) => {
+    const request = route.request();
+    const parts = parseMultipart(
+      request.postDataBuffer() ?? Buffer.alloc(0),
+      request.headers()["content-type"] ?? "",
+    );
+    const record = JSON.parse(parts.get("record")?.toString() ?? "{}");
+    records.push(record);
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ shotId: record.shotId }),
+    });
+  });
+
+  // The regular scan page's computer screen is unchanged: no choice there.
+  await page.goto("/scan/easy");
+  await expect(page.locator(".easyDeviceEntry")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("device-reference")).toHaveCount(0);
+
+  await page.goto(`${DEMO}?open=1`);
+  await page.getByRole("checkbox", { name: copy.consent.agree }).check();
+  await page.getByRole("button", { name: copy.consent.next }).click();
+  await page.getByRole("radio", { name: copy.tape.right, exact: true }).check();
+  await page.getByLabel(copy.tape.handLength, { exact: true }).fill("188");
+  await page.getByLabel(copy.tape.palmWidth, { exact: true }).fill("84");
+  await page.getByRole("button", { name: copy.tape.next }).click();
+
+  const choice = page.getByTestId("device-reference");
+  await expect(choice).toBeVisible({ timeout: 30_000 });
+  const card = cardReferenceCopy("zh-TW");
+  await expect(
+    choice.getByRole("radio", { name: card.menuA4, exact: true }),
+  ).toBeChecked();
+  await expect(choice.getByRole("radio")).toHaveCount(
+    process.env.NEXT_PUBLIC_CARD_REFERENCE_ENABLED === "1" ? 3 : 2,
+  );
+  if (process.env.NEXT_PUBLIC_CARD_REFERENCE_ENABLED === "1") {
+    // The card is a choice too (production builds it on).
+    const cardRadio = choice.getByRole("radio", {
+      name: card.menuCard,
+      exact: true,
+    });
+    await cardRadio.check();
+    await expect(cardRadio).toBeChecked();
+  }
+  await choice
+    .getByRole("radio", { name: card.menuLetter, exact: true })
+    .check();
+  await expect(
+    choice.getByRole("radio", { name: card.menuLetter, exact: true }),
+  ).toBeChecked();
+  await shot(page, "desktop-upload-choice");
+
+  // A real image for the demo pipeline to decode.
+  const png = Buffer.from(
+    await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 960;
+      canvas.height = 1280;
+      const g = canvas.getContext("2d")!;
+      g.fillStyle = "#6b5a48";
+      g.fillRect(0, 0, 960, 1280);
+      g.fillStyle = "#f5f5f0";
+      g.fillRect(120, 160, 720, 960);
+      return canvas.toDataURL("image/png").split(",")[1]!;
+    }),
+    "base64",
+  );
+  await page
+    .locator('.easyDeviceEntry input[type="file"]')
+    .setInputFiles({ name: "hand.png", mimeType: "image/png", buffer: png });
+  await continueFromMeasured(page);
+  await expect(
+    page.getByRole("heading", { name: copy.result.sentTitle }),
+  ).toBeVisible({ timeout: 30_000 });
+  // The upload was measured against the chosen sheet. (The demo pipeline's
+  // answer is fixed on A4, so the record's own reference cannot show it.)
+  const calibration = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __easyScanLiveCalls?: { calibration?: unknown }[];
+        }
+      ).__easyScanLiveCalls?.[0]?.calibration,
+  );
+  expect(calibration).toEqual({ method: "paper-edge", paperSize: "letter" });
+  expect(records).toHaveLength(1);
+  expect(records[0]).toMatchObject({ captureMode: "upload", gaveUp: false });
+  await context.close();
 });

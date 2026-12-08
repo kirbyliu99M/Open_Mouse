@@ -5,6 +5,7 @@ import { easyScanCopy } from "../../lib/copy/easy-scan";
 import { manualEntryCopy } from "../../lib/copy/manualEntry";
 import { scanCommonCopy } from "../../lib/copy/scan-common";
 import type { ManualEntryDraft } from "../../lib/scan/manualEntry";
+import type { ScanReference } from "./easyScanPreferences";
 import {
   ManualEntrySheet,
   type ManualEntryValues,
@@ -21,12 +22,27 @@ export interface DeviceEntryManual {
   readonly onUse: (values: ManualEntryValues) => void;
 }
 
+/**
+ * What the uploaded photo is measured against, chosen on this screen
+ * (tester page only, hotfix 2026-12-08): the phone's camera screen has the
+ * reference chip, this screen had nothing, so an upload from the computer
+ * always took the paper path. Absent: the screen is unchanged.
+ */
+export interface DeviceEntryReference {
+  readonly current: ScanReference;
+  readonly options: readonly ScanReference[];
+  readonly labels: Readonly<Record<ScanReference, string>>;
+  readonly title: string;
+  readonly onSelect: (reference: ScanReference) => void;
+}
+
 export function DeviceEntry({
   kind,
   url,
   onFilePicked,
   manual,
   privacyNotice,
+  reference,
 }: {
   kind: "desktop" | "in-app";
   url: string;
@@ -35,6 +51,8 @@ export function DeviceEntry({
   manual?: DeviceEntryManual;
   /** Replaces the privacy line (tester page only); absent: unchanged. */
   privacyNotice?: string;
+  /** The reference choice for an upload (tester page only); absent: unchanged. */
+  reference?: DeviceEntryReference;
 }) {
   const locale = useLocale();
   const words = easyScanCopy(locale).device;
@@ -131,6 +149,28 @@ export function DeviceEntry({
           value={url}
           onFocus={(event) => event.currentTarget.select()}
         />
+      )}
+      {reference && (
+        <fieldset
+          className="easyDeviceReference"
+          data-testid="device-reference"
+        >
+          <legend>{reference.title}</legend>
+          <div className="easyDeviceReferenceOptions">
+            {reference.options.map((option) => (
+              <label key={option} className="easyDeviceReferenceOption">
+                <input
+                  type="radio"
+                  name="device-reference"
+                  value={option}
+                  checked={reference.current === option}
+                  onChange={() => reference.onSelect(option)}
+                />
+                <span>{reference.labels[option]}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
       )}
       <button
         type="button"

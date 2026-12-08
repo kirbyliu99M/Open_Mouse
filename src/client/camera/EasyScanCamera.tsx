@@ -290,6 +290,7 @@ import {
 } from "./handInference";
 import {
   getBrowserStorage,
+  referenceChoices,
   referenceSelect,
   referenceSwitch,
   readStoredPaperSize,
@@ -2959,6 +2960,19 @@ export default function EasyScanCamera({
     [stopStream, runPipeline],
   );
 
+  // Tester page, flow v2 (hotfix 2026-12-08): the upload screen of a
+  // computer (or an in-app browser) shows the reference choice, so its
+  // upload is measured against the chosen reference like a photo from the
+  // camera screen. Everywhere else that screen's upload stays on paper.
+  const testerChoosesReference = Boolean(tester) && !tester?.reference;
+  const onTesterDeviceFilePicked = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      uploadFromReferenceScreenRef.current = true;
+      onFilePicked(e);
+    },
+    [onFilePicked],
+  );
+
   const retake = useCallback(() => {
     // Review G3: the last shot's live card drawing goes; the static guide
     // shows until the first new sample.
@@ -4647,9 +4661,26 @@ export default function EasyScanCamera({
         <DeviceEntry
           kind={deviceFit}
           url={pageUrl}
-          onFilePicked={onFilePicked}
+          onFilePicked={
+            testerChoosesReference ? onTesterDeviceFilePicked : onFilePicked
+          }
           {...(tester?.privacyNotice
             ? { privacyNotice: tester.privacyNotice }
+            : {})}
+          {...(testerChoosesReference
+            ? {
+                reference: {
+                  current: cardMode ? "card" : paperSize,
+                  options: referenceChoices(CARD_REFERENCE_ENABLED),
+                  labels: {
+                    a4: cardCopy.menuA4,
+                    letter: cardCopy.menuLetter,
+                    card: cardCopy.menuCard,
+                  },
+                  title: cardCopy.menuTitle,
+                  onSelect: selectReference,
+                },
+              }
             : {})}
           manual={
             deviceFit === "desktop" && !tester
