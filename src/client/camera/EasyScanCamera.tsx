@@ -179,6 +179,7 @@ import {
   type Size,
 } from "./photoLayout";
 import { problemAreaFor } from "./problemArea";
+import { handoffFromSearch, searchWithoutHandoff } from "./entryHandoff";
 import { FrozenPhoto, type DimensionSpec } from "./FrozenPhoto";
 import {
   createCornerStore,
@@ -817,6 +818,8 @@ export default function EasyScanCamera({
     (file: File, previewUrl: string) => Promise<void>
   >(async () => {});
   const [deviceFit, setDeviceFit] = useState<DeviceFit | null>(null);
+  // The same, for callbacks that report it without re-creating on change.
+  const deviceFitRef = useRef<DeviceFit | null>(null);
   const locale = useLocale();
   // The live loop and the capture callbacks outlive a render: they read the
   // locale through a ref, so they need not be rebuilt when it changes.
@@ -2083,7 +2086,24 @@ export default function EasyScanCamera({
       coarsePointer: window.matchMedia("(pointer: coarse)").matches,
     });
     setDeviceFit(fit);
-    track("scan_entry_shown", { flow: "easy", device: fit });
+    deviceFitRef.current = fit;
+    // A phone that came from a desktop or in-app entry screen's link
+    // (entryHandoff.ts): reported once, then taken out of the address bar so
+    // a reload or a shared link does not report it again.
+    const handoff = handoffFromSearch(window.location.search);
+    track("scan_entry_shown", {
+      flow: "easy",
+      device: fit,
+      ...(handoff ? { handoff } : {}),
+    });
+    if (handoff) {
+      const { pathname, search, hash } = window.location;
+      window.history.replaceState(
+        window.history.state,
+        "",
+        pathname + searchWithoutHandoff(search) + hash,
+      );
+    }
     setPageUrl(window.location.origin + window.location.pathname);
     if (fit !== "phone") {
       setCamState({ kind: "noCamera" });
@@ -2244,9 +2264,10 @@ export default function EasyScanCamera({
       // Read now: a typed length chosen while the photo is analysed must not
       // change it. One reading gives both what the pipeline is told about the
       // paper (with the placed frame, if any) and what the event records.
+      const paperSizeUsed = paperSizeRef.current;
       const paperInput = pipelinePaperInput({
         typedLengthMm: userLengthRef.current,
-        paperSize: paperSizeRef.current,
+        paperSize: paperSizeUsed,
         manualPaperCorners,
       });
       // A placed frame on the photo whose automatic run had a focal length
@@ -2264,12 +2285,17 @@ export default function EasyScanCamera({
         auto: autoFocalRef.current,
       });
       const paperUsed = paperInput.paper;
+      // What the photo is measured against, for the scan events (a typed
+      // hand length uses no sheet, so it has none).
+      const referenceProp =
+        paperUsed === "none" ? {} : { reference: paperSizeUsed };
       const attempt = clampAttempt(attemptCountRef.current);
       track("scan_capture_attempted", {
         flow: "easy",
         method: captureInfoRef.current?.method ?? "upload",
         attempt,
         liveWait: liveWaitBucket(captureInfoRef.current?.liveWaitMs),
+        ...referenceProp,
       });
       // 測量中… stays on the frozen photo while it is analysed (F10): the
       // shutter's flag hands over to `processing`, and the answer is shown
@@ -2377,6 +2403,7 @@ export default function EasyScanCamera({
             // means no paper was used; `adjusted` is a frame the person
             // placed (V3.2 F2). The printed sheet's `manual` is never sent here.
             paper: paperUsed,
+            ...referenceProp,
           });
           // The photo's conditions, as buckets; nothing is sent where a value
           // is missing (a typed length has no sheet to fit).
@@ -2421,15 +2448,15 @@ export default function EasyScanCamera({
           // side was seen (only where its four corners were found), and how
           // flat the fingers look (only where a hand was read): grades only
           // (shadow mode, candidate).
-          track(
-            "scan_rejected",
-            buildScanRejected({
+          track("scan_rejected", {
+            ...buildScanRejected({
               flow: "easy",
               attempt,
               errors: pipelineResult.errors,
               diagnostics: pipelineResult.diagnostics,
             }),
-          );
+            ...referenceProp,
+          });
           setHandChip((prev) =>
             applyDetectedHandedness(prev, pipelineResult.overlay.handedness),
           );
@@ -2457,6 +2484,7 @@ export default function EasyScanCamera({
             flow: "easy",
             attempt,
             codes: ["UNEXPECTED"],
+            ...referenceProp,
           });
           setResult({
             kind: "gateFailure",
@@ -2495,6 +2523,7 @@ export default function EasyScanCamera({
           codes: [
             detectorFailed ? "DETECTOR_LOAD_FAILED" : "PROCESSING_FAILED",
           ],
+          ...referenceProp,
         });
         setResult({
           kind: "gateFailure",
@@ -3107,11 +3136,22 @@ export default function EasyScanCamera({
         })
       )
         return;
+      const from: ScanReference = cardModeRef.current
+        ? "card"
+        : paperSizeRef.current;
       const step = referenceSelect(
         { cardMode: cardModeRef.current, paperSize: paperSizeRef.current },
         target,
         CARD_REFERENCE_ENABLED,
       );
+      const fit = deviceFitRef.current;
+      if (step.next !== from && fit)
+        track("reference_selected", {
+          flow: "easy",
+          from,
+          to: step.next,
+          device: fit,
+        });
       if (!step.resetLoop) {
         setPaperSize(step.paperSize);
         writeStoredReference(
@@ -3170,6 +3210,7 @@ export default function EasyScanCamera({
         method: info?.method ?? "upload",
         attempt,
         liveWait: liveWaitBucket(info?.liveWaitMs),
+        reference: "card",
       });
       setResult({ kind: "processing", previewUrl });
       setShutterMeasuring(false);
@@ -3215,8 +3256,14 @@ export default function EasyScanCamera({
           applyDetectedHandedness(prev, r.overlay.handedness),
         );
         if (r.status === "ok") {
-          // No `scan_measured` event: its `paper` enum has no card value
-          // (an analytics-contract change, 需要 Kirby 決定).
+          // Card mode always finds the card's outline itself, so `paper` is
+          // `detected` (analytics contract, 2026-12-10 candidate).
+          track("scan_measured", {
+            flow: "easy",
+            attempt,
+            paper: "detected",
+            reference: "card",
+          });
           setResult({
             kind: "measured",
             previewUrl,
@@ -3246,6 +3293,7 @@ export default function EasyScanCamera({
             flow: "easy",
             attempt,
             codes: [...new Set(errors.map((e) => e.code))].slice(0, 8),
+            reference: "card",
           });
           setResult({
             kind: "gateFailure",
@@ -3272,6 +3320,7 @@ export default function EasyScanCamera({
           codes: [
             detectorFailed ? "DETECTOR_LOAD_FAILED" : "PROCESSING_FAILED",
           ],
+          reference: "card",
         });
         setResult({
           kind: "gateFailure",
@@ -4661,6 +4710,13 @@ export default function EasyScanCamera({
         <DeviceEntry
           kind={deviceFit}
           url={pageUrl}
+          onAction={(action) =>
+            track("device_entry_action", {
+              flow: "easy",
+              kind: deviceFit,
+              action,
+            })
+          }
           onFilePicked={
             testerChoosesReference ? onTesterDeviceFilePicked : onFilePicked
           }
@@ -4687,7 +4743,14 @@ export default function EasyScanCamera({
               ? {
                   draft: manualDraftRef.current,
                   onDraftChange: keepManualDraft,
-                  onUse: confirmManualValues,
+                  onUse: (values: ManualEntryValues) => {
+                    track("device_entry_action", {
+                      flow: "easy",
+                      kind: "desktop",
+                      action: "manual_use",
+                    });
+                    confirmManualValues(values);
+                  },
                 }
               : undefined
           }

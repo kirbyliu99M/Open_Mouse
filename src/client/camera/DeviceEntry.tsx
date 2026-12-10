@@ -1,6 +1,8 @@
 import QRCode from "qrcode";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useLocale } from "@/client/i18n/LocaleProvider";
+import type { DeviceEntryAction } from "@/lib/contracts/analytics";
+import { withHandoff } from "./entryHandoff";
 import { easyScanCopy } from "../../lib/copy/easy-scan";
 import { manualEntryCopy } from "../../lib/copy/manualEntry";
 import { scanCommonCopy } from "../../lib/copy/scan-common";
@@ -43,6 +45,7 @@ export function DeviceEntry({
   manual,
   privacyNotice,
   reference,
+  onAction,
 }: {
   kind: "desktop" | "in-app";
   url: string;
@@ -53,6 +56,9 @@ export function DeviceEntry({
   privacyNotice?: string;
   /** The reference choice for an upload (tester page only); absent: unchanged. */
   reference?: DeviceEntryReference;
+  /** Told which button was pressed (analytics, 2026-12-10 candidate). The
+   * typed numbers are reported by the parent, which owns that form. */
+  onAction?: (action: Exclude<DeviceEntryAction, "manual_use">) => void;
 }) {
   const locale = useLocale();
   const words = easyScanCopy(locale).device;
@@ -72,13 +78,15 @@ export function DeviceEntry({
   useEffect(() => {
     setLineBrowser(kind === "in-app" && /LINE\//i.test(navigator.userAgent));
   }, [kind]);
-  const externalBrowserUrl = lineBrowser && url ? new URL(url) : null;
+  // Every link this screen gives says which screen gave it (entryHandoff.ts).
+  const handoffUrl = url ? withHandoff(url, kind) : url;
+  const externalBrowserUrl = lineBrowser && url ? new URL(handoffUrl) : null;
   externalBrowserUrl?.searchParams.set("openExternalBrowser", "1");
   useEffect(() => {
     if (kind !== "desktop") return;
     let active = true;
     setQr("");
-    void QRCode.toString(url, {
+    void QRCode.toString(handoffUrl, {
       type: "svg",
       margin: 2,
       color: { dark: "#1c1c1e", light: "#ffffff" },
@@ -93,7 +101,7 @@ export function DeviceEntry({
     return () => {
       active = false;
     };
-  }, [kind, url]);
+  }, [kind, handoffUrl]);
   const showManual = kind === "desktop" && manual !== undefined;
   // Everything about scanning with the phone, as one block: the whole screen
   // when there is no form, the left card when there is.
@@ -113,7 +121,11 @@ export function DeviceEntry({
         </>
       )}
       {externalBrowserUrl && (
-        <a className="easyCopyLink" href={externalBrowserUrl.toString()}>
+        <a
+          className="easyCopyLink"
+          href={externalBrowserUrl.toString()}
+          onClick={() => onAction?.("open_external")}
+        >
           {words.openInBrowser}
         </a>
       )}
@@ -122,12 +134,13 @@ export function DeviceEntry({
         type="button"
         className="easyCopyLink"
         onClick={() => {
+          onAction?.("copy_link");
           if (!navigator.clipboard?.writeText) {
             setShowSelectableUrl(true);
             announceCopy(words.copyFailed);
             return;
           }
-          void navigator.clipboard.writeText(url).then(
+          void navigator.clipboard.writeText(handoffUrl).then(
             () => announceCopy(words.linkCopied),
             () => {
               setShowSelectableUrl(true);
@@ -146,7 +159,7 @@ export function DeviceEntry({
           className="easySelectableUrl"
           aria-label={words.selectLinkLabel}
           readOnly
-          value={url}
+          value={handoffUrl}
           onFocus={(event) => event.currentTarget.select()}
         />
       )}
@@ -193,7 +206,10 @@ export function DeviceEntry({
         className="visuallyHidden"
         tabIndex={-1}
         aria-hidden="true"
-        onChange={onFilePicked}
+        onChange={(event) => {
+          if (event.currentTarget.files?.length) onAction?.("upload");
+          onFilePicked(event);
+        }}
       />
     </>
   );
