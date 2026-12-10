@@ -345,6 +345,8 @@ export function buildScanRejected(input: {
   readonly attempt: number;
   readonly errors: readonly { readonly code: string }[];
   readonly diagnostics: PipelineDiagnostics | null | undefined;
+  /** What the photo was measured against; absent for a typed hand length. */
+  readonly reference?: AnalyticsEventProps<"scan_rejected">["reference"];
 }): AnalyticsEventProps<"scan_rejected"> {
   const paperStage = rejectedPaperStage(input.errors, input.diagnostics);
   return {
@@ -353,6 +355,7 @@ export function buildScanRejected(input: {
     codes: issueCodes(input.errors.map((e) => e.code)),
     ...rejectedShadowProps(input.diagnostics),
     ...(paperStage ? { paperStage } : {}),
+    ...(input.reference ? { reference: input.reference } : {}),
   };
 }
 

@@ -605,6 +605,8 @@ type ResultState =
 
 /** The screen with no photo and no result: the live camera (or the entry screen). */
 const NO_RESULT: ResultState = { kind: "none" };
+/** The `reference` card mode's scan events carry (analytics, 2026-12-10). */
+const CARD_EVENT_REFERENCE = "card" as const;
 
 function quadBoundingBox(quad: Quad) {
   const xs = [
@@ -2264,10 +2266,9 @@ export default function EasyScanCamera({
       // Read now: a typed length chosen while the photo is analysed must not
       // change it. One reading gives both what the pipeline is told about the
       // paper (with the placed frame, if any) and what the event records.
-      const paperSizeUsed = paperSizeRef.current;
       const paperInput = pipelinePaperInput({
         typedLengthMm: userLengthRef.current,
-        paperSize: paperSizeUsed,
+        paperSize: paperSizeRef.current,
         manualPaperCorners,
       });
       // A placed frame on the photo whose automatic run had a focal length
@@ -2285,10 +2286,10 @@ export default function EasyScanCamera({
         auto: autoFocalRef.current,
       });
       const paperUsed = paperInput.paper;
-      // What the photo is measured against, for the scan events (a typed
-      // hand length uses no sheet, so it has none).
+      // What the photo is measured against, for the scan events, from the
+      // same reading (a typed hand length uses no sheet, so it has none).
       const referenceProp =
-        paperUsed === "none" ? {} : { reference: paperSizeUsed };
+        paperUsed === "none" ? {} : { reference: paperSizeRef.current };
       const attempt = clampAttempt(attemptCountRef.current);
       track("scan_capture_attempted", {
         flow: "easy",
@@ -2448,15 +2449,16 @@ export default function EasyScanCamera({
           // side was seen (only where its four corners were found), and how
           // flat the fingers look (only where a hand was read): grades only
           // (shadow mode, candidate).
-          track("scan_rejected", {
-            ...buildScanRejected({
+          track(
+            "scan_rejected",
+            buildScanRejected({
               flow: "easy",
               attempt,
               errors: pipelineResult.errors,
               diagnostics: pipelineResult.diagnostics,
+              ...referenceProp,
             }),
-            ...referenceProp,
-          });
+          );
           setHandChip((prev) =>
             applyDetectedHandedness(prev, pipelineResult.overlay.handedness),
           );
@@ -3210,7 +3212,7 @@ export default function EasyScanCamera({
         method: info?.method ?? "upload",
         attempt,
         liveWait: liveWaitBucket(info?.liveWaitMs),
-        reference: "card",
+        reference: CARD_EVENT_REFERENCE,
       });
       setResult({ kind: "processing", previewUrl });
       setShutterMeasuring(false);
@@ -3262,7 +3264,7 @@ export default function EasyScanCamera({
             flow: "easy",
             attempt,
             paper: "detected",
-            reference: "card",
+            reference: CARD_EVENT_REFERENCE,
           });
           setResult({
             kind: "measured",
@@ -3293,7 +3295,7 @@ export default function EasyScanCamera({
             flow: "easy",
             attempt,
             codes: [...new Set(errors.map((e) => e.code))].slice(0, 8),
-            reference: "card",
+            reference: CARD_EVENT_REFERENCE,
           });
           setResult({
             kind: "gateFailure",
@@ -3320,7 +3322,7 @@ export default function EasyScanCamera({
           codes: [
             detectorFailed ? "DETECTOR_LOAD_FAILED" : "PROCESSING_FAILED",
           ],
-          reference: "card",
+          reference: CARD_EVENT_REFERENCE,
         });
         setResult({
           kind: "gateFailure",

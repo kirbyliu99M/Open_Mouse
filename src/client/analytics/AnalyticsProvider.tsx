@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useConsent } from "@/client/consent/consent";
 import { startAnalytics } from "./client";
 import { disableGa4, enableGa4, ga4PageView, ga4Step } from "./ga4";
+import { internalVisitor } from "./internalVisitor";
 import { analyticsMutedPath } from "./mutedPaths";
 import { track } from "./track";
 
@@ -33,7 +34,9 @@ export function AnalyticsProvider() {
   // After the effect above, so GA4 is active by the time the first page
   // view is sent; again on every route change and when consent is given.
   useEffect(() => {
-    if (ga4On && !muted) ga4PageView();
+    // A browser the team marked as its own sends no GA4 page view either
+    // (internalVisitor.ts); track() covers every other event.
+    if (ga4On && !muted && !internalVisitor()) ga4PageView();
   }, [pathname, ga4On, muted]);
   return null;
 }
