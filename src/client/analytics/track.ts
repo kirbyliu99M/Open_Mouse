@@ -11,6 +11,7 @@ import {
 } from "@/lib/contracts/analytics";
 import { loadAnalyticsNow, sendToPostHog } from "./client";
 import { ga4Active, sendToGa4 } from "./ga4";
+import { internalVisitor } from "./internalVisitor";
 
 export type Sender = (name: string, props: Record<string, unknown>) => void;
 
@@ -27,6 +28,9 @@ export interface TrackDeps {
    */
   mirror?: Sender;
   mirrorEnabled?: () => boolean;
+  /** True in a browser the team marked as its own (internalVisitor.ts):
+   * nothing is sent from it, to either destination. */
+  internal?: () => boolean;
 }
 
 /**
@@ -66,7 +70,7 @@ export function createTrack(deps: TrackDeps) {
     name: E,
     props: AnalyticsEventProps<E>,
   ): void {
-    if (trackingMuted()) return;
+    if (trackingMuted() || deps.internal?.()) return;
     const toPostHog = deps.enabled();
     const toMirror = Boolean(deps.mirror) && (deps.mirrorEnabled?.() ?? true);
     if (!toPostHog && !toMirror) return;
@@ -102,4 +106,5 @@ export const track = createTrack({
   urgent: loadAnalyticsNow,
   mirror: sendToGa4,
   mirrorEnabled: ga4Active,
+  internal: internalVisitor,
 });

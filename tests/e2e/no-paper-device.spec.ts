@@ -70,6 +70,9 @@ test("LINE browser shows open-in-browser notice, copy link and upload", async ({
     page.getByRole("link", { name: "Open in browser" }),
   ).toHaveAttribute("href", /openExternalBrowser=1/);
   await expect(
+    page.getByRole("link", { name: "Open in browser" }),
+  ).toHaveAttribute("href", /handoff=in-app/);
+  await expect(
     page.getByRole("button", { name: "Or upload a photo" }),
   ).toBeVisible();
   if (process.env.SCREENSHOTS === "1")
@@ -89,9 +92,10 @@ test("copy link offers a selectable URL when Clipboard API is unavailable", asyn
   });
   await page.goto("/scan/easy");
   await page.getByRole("button", { name: "Copy link" }).click();
+  // The link given says which entry screen gave it (entryHandoff.ts).
   await expect(
     page.getByRole("textbox", { name: "Select link to copy" }),
-  ).toHaveValue(page.url());
+  ).toHaveValue(`${page.url()}?handoff=desktop`);
 });
 
 test("copy link announces success after the Clipboard API resolves", async ({

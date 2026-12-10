@@ -616,7 +616,9 @@ describe("where the camera offers it (EasyScanCamera.tsx)", () => {
   it("confirming goes through adjustConfirmAction; the pipeline runs only for its rerun, and nothing is sent", () => {
     const confirm = source.slice(
       source.indexOf("const confirmAdjust = useCallback("),
-      source.indexOf("const changePaperSize = useCallback("),
+      // selectReference, the next callback, reports a reference change
+      // (2026-12-10); the confirm itself still sends nothing.
+      source.indexOf("const selectReference = useCallback("),
     );
     expect(confirm).toContain("adjustConfirmAction({");
     const rerunGuard = confirm.indexOf('action.kind !== "rerun"');

@@ -1064,3 +1064,18 @@ describe("the two call sites send that payload for a refused photo", () => {
     },
   );
 });
+
+describe("buildScanRejected carries the reference when it is given (2026-12-10)", () => {
+  it("adds it as given and leaves it out otherwise", () => {
+    const base = {
+      flow: "easy" as const,
+      attempt: 1,
+      errors: [{ code: "PAPER_NOT_FOUND" }],
+      diagnostics: null,
+    };
+    const withRef = buildScanRejected({ ...base, reference: "letter" });
+    expect(withRef.reference).toBe("letter");
+    expect(analyticsEventSchemas.scan_rejected.parse(withRef)).toEqual(withRef);
+    expect(buildScanRejected(base)).not.toHaveProperty("reference");
+  });
+});
