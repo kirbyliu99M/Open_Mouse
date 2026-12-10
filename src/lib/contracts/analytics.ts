@@ -370,6 +370,34 @@ export const TOUR_STEP_IDS = [
 const tourReference = z.enum(TOUR_REFERENCES);
 const tourStep = z.int().min(0).max(4);
 
+/**
+ * What a scan is measured against (2026-12-10, candidate): the same three
+ * values as the tour's. Optional on the scan events so the paper and card
+ * funnels can be read apart; absent where no reference is used (a typed hand
+ * length) and on the printed-sheet flow (`sheet`).
+ */
+export const SCAN_REFERENCES = TOUR_REFERENCES;
+const scanReference = z.enum(SCAN_REFERENCES);
+
+/**
+ * Which entry screen a visit came from (2026-12-10, candidate): `desktop`
+ * from the computer's QR code or copied link, `in-app` from the in-app
+ * browser's way out (open in a browser, or the copied link). Read from the
+ * page's own `handoff` query parameter, which the entry screen adds to the
+ * links it gives; nothing joins the two devices.
+ */
+export const HANDOFF_SOURCES = ["desktop", "in-app"] as const;
+export type HandoffSource = (typeof HANDOFF_SOURCES)[number];
+
+/** What was pressed on the desktop or in-app entry screen (2026-12-10, candidate). */
+export const DEVICE_ENTRY_ACTIONS = [
+  "open_external",
+  "copy_link",
+  "upload",
+  "manual_use",
+] as const;
+export type DeviceEntryAction = (typeof DEVICE_ENTRY_ACTIONS)[number];
+
 export const analyticsEventSchemas = {
   /** A page view, captured on every App Router navigation. No properties of
    * its own: the path comes from PostHog's redacted `$current_url`. */
@@ -384,6 +412,26 @@ export const analyticsEventSchemas = {
    * (phone) or the entry screen with the QR code (desktop, in-app). */
   scan_entry_shown: z.strictObject({
     flow: z.enum(SCAN_FLOWS),
+    device: z.enum(ANALYTICS_DEVICES),
+    /** See `HANDOFF_SOURCES`; absent for a direct visit. */
+    handoff: z.enum(HANDOFF_SOURCES).optional(),
+  }),
+
+  /** A button on the desktop or in-app entry screen was pressed (see
+   * `DEVICE_ENTRY_ACTIONS`): open in an outside browser, copy the link, pick a
+   * photo, or use typed numbers (desktop). One event per press. */
+  device_entry_action: z.strictObject({
+    flow: z.enum(SCAN_FLOWS),
+    kind: z.enum(["desktop", "in-app"]),
+    action: z.enum(DEVICE_ENTRY_ACTIONS),
+  }),
+
+  /** The reference changed (A4, Letter, card): sent only when the change
+   * takes effect, not when it is refused mid-shot. */
+  reference_selected: z.strictObject({
+    flow: z.enum(SCAN_FLOWS),
+    from: scanReference,
+    to: scanReference,
     device: z.enum(ANALYTICS_DEVICES),
   }),
 
@@ -402,6 +450,8 @@ export const analyticsEventSchemas = {
     attempt,
     /** 2026-10-19, candidate: see `LIVE_WAIT_BUCKETS`. Optional until the client sends it. */
     liveWait: z.enum(LIVE_WAIT_BUCKETS).optional(),
+    /** See `SCAN_REFERENCES` (2026-12-10, candidate). */
+    reference: scanReference.optional(),
   }),
 
   /** The pipeline refused the photo. `codes` are its issue codes, at most 8,
@@ -423,6 +473,8 @@ export const analyticsEventSchemas = {
     /** V3.2 candidate: where paper detection stopped (see
      * `PAPER_DETECTION_STAGES`); only with PAPER_NOT_FOUND, absent otherwise. */
     paperStage: z.enum(PAPER_DETECTION_STAGES).optional(),
+    /** See `SCAN_REFERENCES` (2026-12-10, candidate). */
+    reference: scanReference.optional(),
   }),
 
   /** The pipeline produced measurements (the numbers themselves stay out). */
@@ -431,8 +483,12 @@ export const analyticsEventSchemas = {
     attempt,
     /** `adjusted` (V3.2 candidate): plain-paper corners the person moved or
      * placed by hand (`cornersSource` adjusted or manual). `manual` stays the
-     * printed sheet's hand-placed card corners. */
+     * printed sheet's hand-placed card corners.
+     * With `reference: "card"` (2026-12-10, candidate) it is `detected`: the
+     * card's outline is always found by the detector in card mode. */
     paper: z.enum(["detected", "adjusted", "manual", "none"]),
+    /** See `SCAN_REFERENCES` (2026-12-10, candidate). */
+    reference: scanReference.optional(),
   }),
 
   /** The conditions of a photo that was measured (2026-10-16, candidate), sent

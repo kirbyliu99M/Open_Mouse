@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   ANALYTICS_COUNT_CAP,
   analyticsEventSchemas,
+  DEVICE_ENTRY_ACTIONS,
   FILTER_SOURCES,
+  HANDOFF_SOURCES,
   PAPER_DETECTION_STAGES,
   redactAnalyticsPath,
+  SCAN_REFERENCES,
   TOUR_REFERENCES,
   TOUR_STEP_IDS,
 } from "../../src/lib/contracts/analytics";
@@ -470,5 +473,115 @@ describe("v3.4 scan tour events: enums and small integers only", () => {
         String(step),
       ).toBe(false);
     expect(s.scan_tour_skipped.safeParse({ step: 2 }).success).toBe(false);
+  });
+});
+
+describe("2026-12-10 scan funnel gaps: reference, handoff, entry actions", () => {
+  const s = analyticsEventSchemas;
+
+  it("the reference is optional on the three scan events and takes the tour's values", () => {
+    expect(SCAN_REFERENCES).toEqual(TOUR_REFERENCES);
+    for (const reference of SCAN_REFERENCES) {
+      expect(
+        s.scan_capture_attempted.safeParse({
+          flow: "easy",
+          method: "takePhoto",
+          attempt: 1,
+          reference,
+        }).success,
+      ).toBe(true);
+      expect(
+        s.scan_measured.safeParse({
+          flow: "easy",
+          attempt: 1,
+          paper: "detected",
+          reference,
+        }).success,
+      ).toBe(true);
+      expect(
+        s.scan_rejected.safeParse({
+          flow: "easy",
+          attempt: 1,
+          codes: ["CARD_NOT_FOUND"],
+          reference,
+        }).success,
+      ).toBe(true);
+    }
+    expect(
+      s.scan_measured.safeParse({ flow: "easy", attempt: 1, paper: "none" })
+        .success,
+    ).toBe(true);
+    expect(
+      s.scan_measured.safeParse({
+        flow: "easy",
+        attempt: 1,
+        paper: "detected",
+        reference: "id-card",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("scan_entry_shown takes a handoff source or none", () => {
+    for (const handoff of HANDOFF_SOURCES)
+      expect(
+        s.scan_entry_shown.safeParse({ flow: "easy", device: "phone", handoff })
+          .success,
+      ).toBe(true);
+    expect(
+      s.scan_entry_shown.safeParse({
+        flow: "easy",
+        device: "phone",
+        handoff: "qr",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("device_entry_action takes the listed actions on the two entry screens", () => {
+    for (const action of DEVICE_ENTRY_ACTIONS)
+      expect(
+        s.device_entry_action.safeParse({
+          flow: "easy",
+          kind: "in-app",
+          action,
+        }).success,
+      ).toBe(true);
+    expect(
+      s.device_entry_action.safeParse({
+        flow: "easy",
+        kind: "phone",
+        action: "upload",
+      }).success,
+    ).toBe(false);
+    expect(
+      s.device_entry_action.safeParse({
+        flow: "easy",
+        kind: "desktop",
+        action: "upload",
+        url: "https://example.com",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("reference_selected takes two references and a device, nothing else", () => {
+    expect(
+      s.reference_selected.safeParse({
+        flow: "easy",
+        from: "a4",
+        to: "card",
+        device: "phone",
+      }).success,
+    ).toBe(true);
+    expect(
+      s.reference_selected.safeParse({
+        flow: "easy",
+        from: "a4",
+        to: "coin",
+        device: "phone",
+      }).success,
+    ).toBe(false);
+    expect(
+      s.reference_selected.safeParse({ flow: "easy", from: "a4", to: "card" })
+        .success,
+    ).toBe(false);
   });
 });
