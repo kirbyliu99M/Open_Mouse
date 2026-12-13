@@ -184,7 +184,7 @@ export const zhTW: QuestionnaireCopy = {
   brandAnswered: (brand) => `${brand}（已回答）`,
 
   alreadyAnswered: "這次量測已經送出過回答。",
-  typedIn: "手動輸入的尺寸不能用來回答問卷。用相機量一次手，就能回答。",
+  typedIn: "手動輸入的尺寸不適用問卷回報，請用掃描功能重新測量。",
   editInstead: "修改我的回答",
   scanGone: "找不到這次的量測，可能已經過期。請重新量測後再回答。",
   rateLimited: "目前送出的人較多，請稍後再試一次。",
@@ -283,7 +283,7 @@ export const en: QuestionnaireCopy = {
 
   alreadyAnswered: "This measurement has already sent its answers.",
   typedIn:
-    "A typed-in hand size can't be used for the questionnaire. Measure your hand with the camera, then answer.",
+    "Typed-in hand sizes can't be used for the questionnaire. Please measure again with the scan.",
   editInstead: "Change my answers",
   scanGone:
     "That measurement can't be found; it may have expired. Measure again, then answer.",
