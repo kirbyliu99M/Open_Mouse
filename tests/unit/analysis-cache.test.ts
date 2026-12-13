@@ -30,7 +30,7 @@ const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 describe("computeCacheKey", () => {
   it("uses prompt version 11", () => {
-    expect(ANALYSIS_PROMPT_VERSION).toBe(11);
+    expect(ANALYSIS_PROMPT_VERSION).toBe(12);
   });
   it("is deterministic for the same fit and measurements (identical input -> same key)", () => {
     const fit = makeFit();

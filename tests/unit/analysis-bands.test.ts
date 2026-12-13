@@ -25,7 +25,11 @@ import {
   POSITIVE_REASON_CODES,
 } from "../../src/server/analysis/reasonText";
 import { analysisOutputSchema } from "../../src/server/analysis/schema";
-import { bandMeaning, isCaveatCode } from "../../src/lib/results/caveats";
+import {
+  bandMeaning,
+  caveatLevelOf,
+  isCaveatCode,
+} from "../../src/lib/results/caveats";
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
 
 /**
@@ -77,6 +81,23 @@ const exemptTokensOf = (input: ReturnType<typeof inputFor>) =>
     ]),
   );
 
+/**
+ * The default entry with its one caveat (flare_crowds_fingers) at 60, the only
+ * score that code takes (FRONT_FLARE_SCORE): a STRONG caveat, so every band
+ * may show its meaning (caveats.ts `bandMeaning` counts strong ones only). The
+ * default fixture's 70 is a small note, which keeps fair / poor silent.
+ */
+function strongCaveatEntry(total: number) {
+  const base = makeEntry();
+  return makeEntry({
+    total,
+    subscores: {
+      ...base.subscores,
+      frontFlare: { ...base.subscores.frontFlare, score: 60 },
+    },
+  });
+}
+
 describe("buildAnalysisInput — band and impact", () => {
   it.each([
     [0, "poor"],
@@ -90,7 +111,7 @@ describe("buildAnalysisInput — band and impact", () => {
   ] as const)(
     "a top pick with total %i is %s and carries that band's meaning",
     (total, band) => {
-      const top = inputFor(makeEntry({ total })).topPicks[0]!;
+      const top = inputFor(strongCaveatEntry(total)).topPicks[0]!;
       expect(top.band).toBe(band);
       expect(top.bandMeaning).toBe(en.bands[band].meaning);
     },
@@ -125,8 +146,12 @@ describe("buildAnalysisInput — band and impact", () => {
         expect(subscores[key].reasonCode).toBe(code);
         if (isCaveatCode(code)) {
           // 80 is at or above the cut (caveats.ts, 2026-12-14): a small note.
+          // Every sub-score gets the softer sentence; only the shown caveat
+          // (one per code: the first sub-score) carries the grade.
           expect(subscores[key].impact).toBe(en.impactMild[code]);
-          expect(subscores[key].caveat).toBe("mild");
+          expect(subscores[key].caveat).toBe(
+            key === SUBSCORES[0] ? "mild" : undefined,
+          );
         } else {
           expect(subscores[key].impact).toBe(en.impact[code]);
           expect(subscores[key]).not.toHaveProperty("caveat");
@@ -206,7 +231,7 @@ describe("buildPrompt — how it will feel to use", () => {
       expect(top.band).toBe(band);
       // No caveat on this entry: the meaning is the one `bandMeaning` allows
       // next to none (caveats.ts, 2026-12-14), and none for fair or poor.
-      const meaning = bandMeaning(band, 0, en);
+      const meaning = bandMeaning(band, [], en);
       if (meaning === null) {
         expect(top.meaning).toBeUndefined();
         expect(shown).not.toContain(en.bands[band].meaning);
@@ -380,7 +405,7 @@ describe("analyse with the stub client — the new input reaches the model", () 
   );
 
   it("falls back to the same band wording with no model at all", async () => {
-    const input = inputFor(makeEntry({ total: 30 }));
+    const input = inputFor(strongCaveatEntry(30));
     const result = await analyse(input, null);
     expect(result.source).toBe("fallback");
     expect(result.output.whyTopPick).toContain(en.bands.poor.meaning);
@@ -396,20 +421,22 @@ describe("buildFallbackOutput — use-experience wording", () => {
   ] as const)(
     "a total of %i opens whyTopPick with the %s meaning",
     (total, band) => {
-      const out = buildFallbackOutput(inputFor(makeEntry({ total })));
+      const out = buildFallbackOutput(inputFor(strongCaveatEntry(total)));
       expect(out.whyTopPick.startsWith(en.bands[band].meaning)).toBe(true);
     },
   );
 
   it("follows the band meaning with the impact of at most two things in the mouse's favour", () => {
     const out = buildFallbackOutput(inputFor());
-    // The default fixture: length_ideal, width_ideal, hump_matches_grip,
-    // flare_crowds_fingers, thumb_rest_supports, weight_in_range.
+    // The default fixture: length_ideal 90, width_ideal 85, hump_matches_grip
+    // 80, flare_crowds_fingers 70, thumb_rest_supports 75, weight_in_range 95.
+    // The first two strengths of the shared list (caveats.ts `strengthsOf`,
+    // highest score first), as on the results page and in the connector.
     expect(out.whyTopPick).toBe(
       [
         en.bands.very_good.meaning,
+        en.impact.weight_in_range,
         en.impact.length_ideal,
-        en.impact.width_ideal,
       ].join(" "),
     );
   });
@@ -645,11 +672,12 @@ describe("buildFallbackOutput — use-experience wording", () => {
         const input = inputFor(entryWith(code, { total }));
         const out = buildFallbackOutput(input);
         const side = SIDE_OF[code];
-        // The band sentence allowed next to this many caveats (caveats.ts,
-        // 2026-12-14): one for a tradeoff code (deduped), none otherwise.
+        // The band sentence allowed next to the shown caveats (caveats.ts,
+        // 2026-12-14): one for a tradeoff code (deduped), none otherwise. At
+        // score 80 that one is mild, and only strong caveats count.
         const meaning = bandMeaning(
           input.topPicks[0]!.band!,
-          side === "tradeoff" ? 1 : 0,
+          side === "tradeoff" ? [{ level: caveatLevelOf(80) }] : [],
           en,
         );
         expect(analysisOutputSchema.safeParse(out).success).toBe(true);
@@ -792,7 +820,7 @@ describe("buildPrompt — every instruction line is pinned", () => {
     ],
     [
       "anchor on the supplied wording",
-      '- Anchor on the wording in the data: each top pick has a "meaning" for its overall band, and each sub-score has an "impact" sentence. Say what they say, in plain words of your own, and do not add claims they do not make.',
+      '- Anchor on the wording in the data: a top pick may have a "meaning" for its overall band, and each sub-score has an "impact" sentence. Say what they say, in plain words of your own, and do not add claims they do not make.',
     ],
     [
       "headline",
@@ -804,7 +832,7 @@ describe("buildPrompt — every instruction line is pinned", () => {
     ],
     [
       "tradeoffs",
-      '- "tradeoffs" (up to three): what may take getting used to, taken from the sub-scores that carry a "caveat", "strong" ones first. A "mild" caveat is a small note: keep its softer wording and never present it as a problem.',
+      '- "tradeoffs" (up to three): what may take getting used to, taken only from the impact sentences of the sub-scores named in "caveatOrder", in that order. A "mild" caveat is a small note: keep its softer wording and never present it as a problem. Anywhere in the answer, never name a mismatch of a top pick that is not in its "caveatOrder".',
     ],
     [
       "whatToAvoid",

@@ -105,9 +105,44 @@ export const DEATHADDER_185_78_V1 = caveatEntry(
   "razer-deathadder-v3",
 );
 
+/**
+ * Cooler Master MM720, hand 160 / palm width 82 / palm length 96 (r 0.6),
+ * right, v3, grip NOT stated: fair (69) with mild caveats only. Read off
+ * `scoreWithEngine("v3", …)` on the seed catalogue (review 2026-12-14): the
+ * total comes from the grip blend, the shown sub-scores from the used grip.
+ */
+export const MM720_160_82_V3_MILD_ONLY = caveatEntry(
+  {
+    length: sub(100, 0.3, "length_ideal"),
+    gripWidth: sub(86, 0.25, "width_narrow"),
+    heightHump: sub(70, 0.2, "height_high"),
+    frontFlare: sub(80, 0.1, "flare_neutral"),
+    thumb: sub(75, 0.1, "thumb_rest_missing"),
+    weight: sub(null, 0.05, "no_preference"),
+  },
+  69,
+  "cooler-master-master-mm720",
+);
+
+/** Pulsar X2F, hand 160 / palm width 70 / r 0.52, right, v1, grip NOT stated: good (81) with mild caveats only. */
+export const X2F_160_70_V1_MILD_ONLY = caveatEntry(
+  {
+    length: sub(75, 0.3, "length_short"),
+    gripWidth: sub(100, 0.25, "width_ideal"),
+    heightHump: sub(81, 0.2, "height_high"),
+    frontFlare: sub(80, 0.1, "flare_neutral"),
+    thumb: sub(85, 0.1, "thumb_neutral"),
+    weight: sub(null, 0.05, "no_preference"),
+  },
+  81,
+  "pulsar-x2f",
+);
+
 export const REPRODUCTIONS = {
   G4_V1,
   G703_185_84_V1,
   G703_175_80_V1,
   DEATHADDER_185_78_V1,
+  MM720_160_82_V3_MILD_ONLY,
+  X2F_160_70_V1_MILD_ONLY,
 } as const;

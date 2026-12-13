@@ -21,6 +21,7 @@ import {
   caveatSentence,
   isCaveatCode,
   shownCaveats,
+  strengthsOf,
   type CaveatLevel,
 } from "../../lib/results/caveats";
 import { ENGINE_IS_PROVISIONAL } from "../fit/coefficients";
@@ -53,9 +54,13 @@ export interface AnalysisInputSubscore {
    */
   impact: string;
   /**
-   * Present only on a sub-score whose code is a caveat
-   * (`src/lib/results/caveats.ts`): `strong` = clearly off; `mild` = a small
-   * deviation, whose `impact` is then the softer `impactMild` sentence. A
+   * Present only on a sub-score that is one of the caveats every surface
+   * shows (`shownCaveats` in `src/lib/results/caveats.ts`, at most
+   * `CAVEAT_MAX`): `strong` = clearly off; `mild` = a small deviation. A
+   * caveat code past that cut carries no grade, so the model has nothing to
+   * name that the results page and the connector leave out (review
+   * 2026-12-14). Its `impact` is still graded (the softer `impactMild` when
+   * mild), so no sentence asserts a problem the shown list calls small. A
    * word, not a number: sent in both modes. 2026-12-14, candidate (未拍板).
    */
   caveat?: CaveatLevel;
@@ -82,8 +87,9 @@ export interface AnalysisInputEntry {
   band?: FitBand;
   /**
    * What that band means for using the mouse, no digit. Absent when unscored,
-   * and when the band is fair or poor with no caveat to show (`bandMeaning` in
-   * `src/lib/results/caveats.ts`: a sentence never claims unseen mismatches).
+   * and when the band is fair or poor with no STRONG caveat to show
+   * (`bandMeaning` in `src/lib/results/caveats.ts`: a sentence never claims
+   * mismatches the reader cannot see, and a small note is not one).
    */
   bandMeaning?: string;
   /**
@@ -92,6 +98,13 @@ export interface AnalysisInputEntry {
    * 2026-12-14, candidate (未拍板).
    */
   caveatOrder: Subscore[];
+  /**
+   * The sub-scores of the entry's strengths in the shared order
+   * (`strengthsOf`: the results page's 為什麼是這支 and the connector's `why`
+   * read the same list): the fallback's positives. Review 2026-12-14,
+   * candidate (未拍板).
+   */
+  strengthOrder: Subscore[];
   confidencePercent: number;
   /**
    * Decided on the raw 0..1 confidence with the results UI's own threshold,
@@ -210,6 +223,8 @@ function toInputEntry(
   scored: boolean,
 ): AnalysisInputEntry {
   const bandCopy = copyFor(locale);
+  const shown = shownCaveats(entry);
+  const shownSubscores = new Set<Subscore>(shown.map((c) => c.subscore));
   const subscores = Object.fromEntries(
     Object.entries(entry.subscores).map(([key, sub]) => {
       const code = sub.reason.code;
@@ -218,6 +233,9 @@ function toInputEntry(
         sub.score !== null && isCaveatCode(code)
           ? caveatLevelOf(sub.score)
           : null;
+      // Only the caveats every surface shows carry the grade.
+      const caveat =
+        level !== null && shownSubscores.has(key as Subscore) ? level : null;
       return [
         key,
         {
@@ -227,16 +245,14 @@ function toInputEntry(
             level && isCaveatCode(code)
               ? caveatSentence({ code, level }, bandCopy)
               : bandCopy.impact[code],
-          ...(level ? { caveat: level } : {}),
+          ...(caveat ? { caveat } : {}),
           ...(scored ? { params: roundedParams(sub.reason.params) } : {}),
         } satisfies AnalysisInputSubscore,
       ];
     }),
   ) as Record<Subscore, AnalysisInputSubscore>;
-  const shown = shownCaveats(entry);
   const band = scored ? bandOfTotal(entry.total) : null;
-  const meaning =
-    band === null ? null : bandMeaning(band, shown.length, bandCopy);
+  const meaning = band === null ? null : bandMeaning(band, shown, bandCopy);
   return {
     rank: entry.rank,
     slug: entry.mouse.slug,
@@ -254,6 +270,7 @@ function toInputEntry(
           ...(meaning === null ? {} : { bandMeaning: meaning }),
         }),
     caveatOrder: shown.map((c) => c.subscore),
+    strengthOrder: strengthsOf(entry).map((s) => s.subscore),
     confidencePercent: Math.round(entry.confidence * 100),
     lowConfidence: isLowConfidence(entry.confidence),
     subscores,

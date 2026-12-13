@@ -179,18 +179,22 @@ export function caveatSentence(
 }
 
 /**
- * The band sentence that may be shown next to `shownCaveatCount` caveats. A
- * shown sentence never claims mismatches the reader cannot see:
- * `very_good` → its meaning; any band with at least one caveat → its meaning;
- * `good` with none → `copy.goodMeaningNoCaveat`; `fair` / `poor` with none →
- * `null` (show no sentence).
+ * The band sentence that may be shown next to `shown`, the caveats listed
+ * beside it. A shown sentence never claims mismatches the reader cannot see,
+ * and a mild caveat (小提醒, "mostly no difference") is not a mismatch, so
+ * only STRONG caveats count (review 2026-12-14: a v1 grip blend or a v3 entry
+ * can be fair with mild caveats only): `very_good` → its meaning; any band
+ * with at least one strong caveat → its meaning; `good` with none →
+ * `copy.goodMeaningNoCaveat`; `fair` / `poor` with none → `null` (show no
+ * sentence). Candidate, 未拍板.
  */
 export function bandMeaning(
   band: FitBand,
-  shownCaveatCount: number,
+  shown: readonly Pick<Caveat, "level">[],
   copy: FitBandCopy,
 ): string | null {
-  if (band === "very_good" || shownCaveatCount > 0) {
+  const strong = shown.some((c) => c.level === "strong");
+  if (band === "very_good" || strong) {
     return copy.bands[band].meaning;
   }
   if (band === "good") return copy.goodMeaningNoCaveat;

@@ -43,6 +43,7 @@ import {
   caveatSentence,
   shownCaveats,
   strengthsOf,
+  type Caveat,
 } from "../../lib/results/caveats";
 import { parseMouseMedia, type MouseMedia } from "../../lib/results/mouseMedia";
 import { SITE_URL } from "../../lib/site";
@@ -133,7 +134,10 @@ export function buildHandProfile(
     handTypeNote: handType ? HAND_TYPE_NOTE : null,
     grip: {
       used: GRIP_ZH[fit.gripStyle.used],
-      source: fit.gripStyle.stated ? "使用者自己選的" : "依手型推估",
+      // Unstated: every engine predicts the grip from palm length / hand
+      // length, not from the hand-type label (which is itself worked out from
+      // the grip). Review 2026-12-14; candidate wording, 未拍板.
+      source: fit.gripStyle.stated ? "使用者自己選的" : "依手的比例推估",
     },
     measurementsMm: {
       handLength: Math.round(measurements.handLengthMm),
@@ -184,16 +188,16 @@ function photoOf(mainSlug: string, assetOrigin: string): string | null {
 function bandWords(
   entry: FitEntry,
   scoresHidden: boolean,
-  /** How many caveats are listed next to it: a sentence never claims unseen mismatches. */
-  shownCaveatCount: number,
+  /** The caveats listed next to it: a sentence never claims unseen mismatches. */
+  shown: readonly Caveat[],
 ): { band: string | null; meaning: string | null; bandKey: FitBand | null } {
   if (scoresHidden) return { band: null, meaning: null, bandKey: null };
   const band = bandOf(entry.total);
   if (!band) return { band: null, meaning: null, bandKey: null };
   return {
     band: BAND_COPY.bands[band].label,
-    // Null for fair / poor with no caveat to show (caveats.ts).
-    meaning: bandMeaning(band, shownCaveatCount, BAND_COPY),
+    // Null for fair / poor with no strong caveat to show (caveats.ts).
+    meaning: bandMeaning(band, shown, BAND_COPY),
     // The card colours the pill by this key, never by the Chinese label.
     bandKey: band,
   };
@@ -229,7 +233,7 @@ export function presentEntry(
   const caveats = shownCaveats(entry);
   return {
     name: displayName(entry.mouse.brand, shown.model),
-    ...bandWords(entry, scoresHidden, caveats.length),
+    ...bandWords(entry, scoresHidden, caveats),
     why: why.map((c) => BAND_COPY.impact[c.code]),
     // Index-aligned with `why` / `watchOut`: the sub-score each sentence is
     // about, for the card's "key | sentence" rows (spec 5.3; candidate).

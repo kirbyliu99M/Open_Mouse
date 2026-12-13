@@ -25,6 +25,8 @@ import {
   G4_V1,
   G703_175_80_V1,
   G703_185_84_V1,
+  MM720_160_82_V3_MILD_ONLY,
+  X2F_160_70_V1_MILD_ONLY,
   caveatEntry,
   sub,
 } from "./fixtures/caveat-entries";
@@ -212,23 +214,60 @@ describe("caveatSentence", () => {
 });
 
 describe("bandMeaning", () => {
+  const strong = { level: "strong" } as const;
+  const mild = { level: "mild" } as const;
   it("never claims mismatches the reader cannot see", () => {
     for (const copy of [zhTW, en]) {
-      expect(bandMeaning("very_good", 0, copy)).toBe(
+      expect(bandMeaning("very_good", [], copy)).toBe(
         copy.bands.very_good.meaning,
       );
-      expect(bandMeaning("very_good", 1, copy)).toBe(
+      expect(bandMeaning("very_good", [strong], copy)).toBe(
         copy.bands.very_good.meaning,
       );
-      expect(bandMeaning("good", 0, copy)).toBe(copy.goodMeaningNoCaveat);
-      expect(bandMeaning("good", 1, copy)).toBe(copy.bands.good.meaning);
+      expect(bandMeaning("very_good", [mild], copy)).toBe(
+        copy.bands.very_good.meaning,
+      );
+      expect(bandMeaning("good", [], copy)).toBe(copy.goodMeaningNoCaveat);
+      expect(bandMeaning("good", [strong], copy)).toBe(copy.bands.good.meaning);
+      expect(bandMeaning("good", [strong, mild], copy)).toBe(
+        copy.bands.good.meaning,
+      );
       for (const band of ["fair", "poor"] as const) {
-        expect(bandMeaning(band, 0, copy)).toBeNull();
-        expect(bandMeaning(band, 1, copy)).toBe(copy.bands[band].meaning);
-        expect(bandMeaning(band, 3, copy)).toBe(copy.bands[band].meaning);
+        expect(bandMeaning(band, [], copy)).toBeNull();
+        expect(bandMeaning(band, [strong], copy)).toBe(
+          copy.bands[band].meaning,
+        );
+        expect(bandMeaning(band, [mild, mild, strong], copy)).toBe(
+          copy.bands[band].meaning,
+        );
       }
     }
     expect(FIT_BANDS).toEqual(["very_good", "good", "fair", "poor"]);
+  });
+
+  it("counts only strong caveats: a small note is not a mismatch (review 2026-12-14)", () => {
+    for (const copy of [zhTW, en]) {
+      expect(bandMeaning("good", [mild, mild], copy)).toBe(
+        copy.goodMeaningNoCaveat,
+      );
+      for (const band of ["fair", "poor"] as const) {
+        expect(bandMeaning(band, [mild], copy)).toBeNull();
+        expect(bandMeaning(band, [mild, mild, mild], copy)).toBeNull();
+      }
+    }
+  });
+
+  it("MM720 v3, grip unstated, fair with small notes only: no fair sentence", () => {
+    const shown = shownCaveats(MM720_160_82_V3_MILD_ONLY);
+    expect(shown.map((c) => [c.subscore, c.level])).toEqual([
+      ["heightHump", "mild"],
+      ["gripWidth", "mild"],
+      ["thumb", "mild"],
+    ]);
+    expect(bandMeaning("fair", shown, zhTW)).toBeNull();
+    const x2f = shownCaveats(X2F_160_70_V1_MILD_ONLY);
+    expect(x2f.every((c) => c.level === "mild")).toBe(true);
+    expect(bandMeaning("good", x2f, zhTW)).toBe(zhTW.goodMeaningNoCaveat);
   });
 });
 

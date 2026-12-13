@@ -43,6 +43,11 @@ import type { AnalysisOutput } from "./schema";
  * `./analyse`, `buildAnalysisInput` in `./input`), so a cached answer
  * written under the old prompt is a miss rather than served again.
  *
+ * Bumped to 12 (caveat review 2026-12-14): only the shown caveats (at most
+ * three) carry a grade, the prompt data carries their order (`caveatOrder`),
+ * a band sentence counts strong caveats only, and the headline line no longer
+ * points at a band meaning the top pick does not have.
+ *
  * Bumped to 11 (caveats 2026-12-14): sub-scores carry a strong/mild caveat,
  * mild ones a softer impact; fair/poor meanings lost their count word; new
  * tradeoffs rule. Earlier prose is not served again.
@@ -82,7 +87,7 @@ import type { AnalysisOutput } from "./schema";
  * sub-score's band and impact sentence, in place of the old reason text. Prose
  * written for the old prompt must not be served for the new one.
  */
-export const ANALYSIS_PROMPT_VERSION = 11;
+export const ANALYSIS_PROMPT_VERSION = 12;
 
 /**
  * Recursively sorts every plain object's own keys so `JSON.stringify`'s

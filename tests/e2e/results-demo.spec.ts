@@ -63,12 +63,18 @@ test.describe("/results/demo", () => {
     await expect(page.locator(".results-confidenceNote")).toHaveCount(0);
 
     // The old per-reason "Why it fits" cards stay gone: plain lines under
-    // "Why this mouse" instead, one per sub-score that has a score. This
-    // fixture (low-confidence.json) rates only two of the six (length 70,
-    // thumb 60; the other four are null), and `topReasons` never shows an
-    // unrated sub-score as a reason, so there are two lines, not three.
+    // "Why this mouse" instead. This fixture (low-confidence.json) rates only
+    // two of the six (length 70 length_long, thumb 60 thumb_rest_supports;
+    // the other four are null). The shared rule (src/lib/results/caveats.ts,
+    // 2026-12-14) puts only positive codes under "Why this mouse"
+    // (`strengthsOf`): the thumb line. The length line is a caveat, shown by
+    // `CaveatList` as a small note (70 is at the strong/mild cut, so mild).
     await expect(page.getByText("Why it fits")).toHaveCount(0);
-    await expect(page.locator(".results-why-list li")).toHaveCount(2);
+    await expect(page.locator(".results-why-list li")).toHaveCount(1);
+    await expect(page.locator(".results-caveat-list li")).toHaveCount(1);
+    await expect(
+      page.locator('.results-caveat-list li[data-subscore="length"]'),
+    ).toHaveAttribute("data-level", "mild");
   });
 
   test("renders each fixture with no console errors", async ({ page }) => {

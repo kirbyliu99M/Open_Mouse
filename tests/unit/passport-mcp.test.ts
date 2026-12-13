@@ -42,7 +42,12 @@ import { SITE_URL } from "../../src/lib/site";
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
 import type { FitEntry, ReasonCode } from "../../src/lib/contracts/fit";
 import { zhTW as BANDS } from "../../src/lib/copy/fit-bands";
-import { caveatEntry, sub } from "./fixtures/caveat-entries";
+import {
+  MM720_160_82_V3_MILD_ONLY,
+  X2F_160_70_V1_MILD_ONLY,
+  caveatEntry,
+  sub,
+} from "./fixtures/caveat-entries";
 
 const SECRET = "x".repeat(40);
 const USER = "user-kirby";
@@ -646,9 +651,28 @@ describe("watch-outs and the band sentence (caveats.ts, 2026-12-14)", () => {
       }
     }
   });
+
+  it("small notes only: no fair sentence, and good says only 大致吻合 (review 2026-12-14)", () => {
+    const fair = presentEntry(MM720_160_82_V3_MILD_ONLY, false, origins);
+    expect(fair.bandKey).toBe("fair");
+    expect(fair.watchOutLevels).toEqual(["mild", "mild", "mild"]);
+    expect(fair.meaning).toBeNull();
+    const good = presentEntry(X2F_160_70_V1_MILD_ONLY, false, origins);
+    expect(good.bandKey).toBe("good");
+    expect(good.watchOutLevels.length).toBeGreaterThan(0);
+    expect(good.watchOutLevels).not.toContain("strong");
+    expect(good.meaning).toBe(BANDS.goodMeaningNoCaveat);
+  });
 });
 
 describe("hand type wording (Kirby item 4, 2026-12-14)", () => {
+  it("says an unstated grip comes from the hand's proportions, not from the hand type", async () => {
+    const profile = (await callTool("get_hand_profile", {}, deps()))
+      .structuredContent as { grip: { used: string; source: string } };
+    expect(profile.grip).toEqual({ used: "抓握", source: "依手的比例推估" });
+    expect(profile.grip.source).not.toContain("手型");
+  });
+
   it("get_hand_profile and recommend return the same note and the site's kicker", async () => {
     const profile = (await callTool("get_hand_profile", {}, deps()))
       .structuredContent as Record<string, unknown>;

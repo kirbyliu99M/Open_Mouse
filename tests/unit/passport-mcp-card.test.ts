@@ -507,7 +507,7 @@ describe("card rendering", () => {
         handType: "中型滑鼠・抓握・寬身",
         handTypeKicker: HAND_TYPE_KICKER,
         handTypeNote: HAND_TYPE_NOTE,
-        grip: { used: "抓握", source: "依手型推估" },
+        grip: { used: "抓握", source: "依手的比例推估" },
         measurementsMm: { handLength: 190, palmWidth: 89 },
         typedByHand: false,
         note: "估算",
@@ -527,6 +527,10 @@ describe("card rendering", () => {
     const note = c.app.find(
       (e) => e.className === "sm" && e.textContent === HAND_TYPE_NOTE,
     )[0]!;
+    // Both must exist: `find(...)[0]` is undefined when missing, and
+    // indexOf(undefined) = -1 would pass the "above" check on its own.
+    expect(all.indexOf(kicker)).toBeGreaterThanOrEqual(0);
+    expect(all.indexOf(note)).toBeGreaterThanOrEqual(0);
     expect(all.indexOf(kicker)).toBeLessThan(all.indexOf(h2));
     expect(all.indexOf(note)).toBeGreaterThan(all.indexOf(h2));
 

@@ -18,7 +18,6 @@ import { findMedicalClaimTerm } from "./medicalClaims";
 import { mentionsProvisional } from "./provisional";
 import { findUnscoredGradeTerm } from "./unscored-check";
 import { ANALYSIS_MODEL_TIMEOUT_MS } from "./model-config";
-import { POSITIVE_REASON_CODES } from "./reasonText";
 
 /** `analyse()`'s result: the prose plus who actually wrote it. */
 export interface AnalyseResult {
@@ -251,6 +250,10 @@ function promptData(input: AnalysisInput, locale: Locale) {
       total: entry.total,
       band: entry.band,
       meaning: entry.bandMeaning,
+      // The caveats every surface shows, worst first (caveats.ts): the only
+      // sub-scores carrying a "caveat", and the tradeoffs' order. Sub-score
+      // keys, no number. Review 2026-12-14, candidate (未拍板).
+      caveatOrder: entry.caveatOrder,
       confidencePercent: entry.confidencePercent,
       subscores: Object.fromEntries(
         Object.entries(entry.subscores).map(([key, sub]) => [
@@ -276,6 +279,7 @@ function promptData(input: AnalysisInput, locale: Locale) {
 export function buildPrompt(input: AnalysisInput): string {
   if (input.locale === "zh-TW") return buildPromptZhTw(input);
   const unscored = input.scoreMode === "unscored";
+  const topHasMeaning = input.topPicks[0]?.bandMeaning !== undefined;
   const lines = [
     "You are writing a short analysis of a mouse-fit ranking for a user, from the JSON data below.",
     "Explain how the top pick will feel to use for this hand. Do not just restate the scores.",
@@ -283,14 +287,14 @@ export function buildPrompt(input: AnalysisInput): string {
     '- Every number you write MUST already appear in the JSON data. Never compute, estimate, round differently, or invent a number. Number words count as numbers (for example "two" or "half").',
     unscored
       ? '- Anchor on the wording in the data: each sub-score has an "impact" sentence. Say what it says, in plain words of your own, and do not add claims it does not make. The data carries no overall score and no overall grade for this hand: never state or imply one.'
-      : '- Anchor on the wording in the data: each top pick has a "meaning" for its overall band, and each sub-score has an "impact" sentence. Say what they say, in plain words of your own, and do not add claims they do not make.',
+      : '- Anchor on the wording in the data: a top pick may have a "meaning" for its overall band, and each sub-score has an "impact" sentence. Say what they say, in plain words of your own, and do not add claims they do not make.',
     unscored
       ? '- "headline": one short sentence saying that the top pick is the mouse in the catalogue closest to this hand, and what stands out about how it will feel, taken from its sub-scores. Do not grade it.'
-      : '- "headline": one short sentence on how the top pick will feel overall, starting from its band meaning.',
+      : topHasMeaning
+        ? '- "headline": one short sentence on how the top pick will feel overall, starting from its band meaning.'
+        : '- "headline": one short sentence on how the top pick will feel overall, taken from its sub-scores. It has no band meaning: do not say how many things do or do not line up.',
     '- "whyTopPick": one or two short sentences on the one or two things that matter most for this hand and this mouse, taken from the sub-scores with the most to say, and what to expect when using it.',
-    unscored
-      ? '- "tradeoffs" (up to three): what may take getting used to, taken from the sub-score impact sentences that carry a "caveat", "strong" ones first. A "mild" caveat is a small note: keep its softer wording and never present it as a problem.'
-      : '- "tradeoffs" (up to three): what may take getting used to, taken from the sub-scores that carry a "caveat", "strong" ones first. A "mild" caveat is a small note: keep its softer wording and never present it as a problem.',
+    '- "tradeoffs" (up to three): what may take getting used to, taken only from the impact sentences of the sub-scores named in "caveatOrder", in that order. A "mild" caveat is a small note: keep its softer wording and never present it as a problem. Anywhere in the answer, never name a mismatch of a top pick that is not in its "caveatOrder".',
     '- "whatToAvoid" (up to two): what to look for in another mouse, or an excluded mouse and why it was left out. Name a mouse only if it is in the data.',
     '- "caveats": include one short line saying this is an estimate from the hand measurements, using the "estimateNote" wording as written or close to it.',
     '- Keep every line short. Describe use experience only (reach, grip, where the palm and fingers rest, how a long session may feel), with "may" and "tends to". Never state a certainty.',
@@ -335,6 +339,7 @@ export function buildPrompt(input: AnalysisInput): string {
  */
 function buildPromptZhTw(input: AnalysisInput): string {
   const unscored = input.scoreMode === "unscored";
+  const topHasMeaning = input.topPicks[0]?.bandMeaning !== undefined;
   const lines = [
     "你要根據下方的 JSON 資料，為使用者寫一段簡短的滑鼠合手度排名分析。",
     "請用繁體中文（台灣用語）寫出每一個欄位。滑鼠的品牌與型號保持原文，不要翻譯。",
@@ -343,14 +348,14 @@ function buildPromptZhTw(input: AnalysisInput): string {
     "- 你寫出的每一個數字都必須已經出現在 JSON 資料中。不可計算、估算、換一種方式四捨五入或自創數字。數字的中文寫法也算數字（例如「兩」「三成」「一半」「百分之五十」）。",
     unscored
       ? "- 以資料中的文字為準：每個子分數都有一句「impact」。用你自己的白話說出它的意思，不要加上它沒有說的內容。這隻手的資料沒有整體分數，也沒有整體等級：不可寫出、也不可暗示任何整體分數或等級。"
-      : "- 以資料中的文字為準：每個排名靠前的滑鼠都有整體等級的「meaning」，每個子分數都有一句「impact」。用你自己的白話說出它們的意思，不要加上它們沒有說的內容。",
+      : "- 以資料中的文字為準：排名靠前的滑鼠可能有整體等級的「meaning」，每個子分數都有一句「impact」。用你自己的白話說出它們的意思，不要加上它們沒有說的內容。",
     unscored
       ? '- "headline"：一句簡短的話，說明排名第一的滑鼠是目錄中與這隻手最接近的一支，並從它的子分數說明整體用起來有什麼特別之處。不要替它打分或定等級。'
-      : '- "headline"：一句簡短的話，從整體等級的 meaning 出發，說明排名第一的滑鼠整體用起來的感覺。',
+      : topHasMeaning
+        ? '- "headline"：一句簡短的話，從整體等級的 meaning 出發，說明排名第一的滑鼠整體用起來的感覺。'
+        : '- "headline"：一句簡短的話，從它的子分數說明排名第一的滑鼠整體用起來的感覺。它沒有整體等級的 meaning：不要說有幾處或多少地方吻合、不吻合。',
     '- "whyTopPick"：一到兩句簡短的話，從最值得一提的子分數，說明對你的手和這支滑鼠最重要的一兩件事，以及使用時可以預期什麼。',
-    unscored
-      ? '- "tradeoffs"（最多三項）：可能需要適應的地方，取自帶有「caveat」的子分數 impact，「strong」優先。「mild」只是小提醒：保留它較輕的說法，不要寫成問題。'
-      : '- "tradeoffs"（最多三項）：可能需要適應的地方，取自帶有「caveat」的子分數，「strong」優先。「mild」只是小提醒：保留它較輕的說法，不要寫成問題。',
+    '- "tradeoffs"（最多三項）：可能需要適應的地方，只取自「caveatOrder」列出的子分數的 impact，照它的順序。「mild」只是小提醒：保留它較輕的說法，不要寫成問題。整份回答都不要提到排名靠前的滑鼠在它的「caveatOrder」以外的不吻合之處。',
     '- "whatToAvoid"（最多兩項）：挑選其他滑鼠時要留意什麼，或說明某支被排除的滑鼠為何被排除。只能提到資料中出現的滑鼠。',
     '- "caveats"：包含一句簡短的話，說明這是依手部尺寸做的估算，用資料中「estimateNote」的說法，或相近的說法。',
     "- 每一句都要簡短。只描述使用感受（搆得到的距離、握法、手掌與手指放哪裡、長時間使用可能的感覺），用「可能」「容易」「往往」這類語氣，絕不用肯定、斷定的說法。",
@@ -474,22 +479,17 @@ function findViolation(
 }
 
 /**
- * The impact sentences (what a reason means for how the mouse feels) of the
- * top pick's sub-scores whose reason is in `codes`, in sub-score order, each
- * sentence once.
+ * The impact sentences of the entry's first `limit` strengths, in the shared
+ * order (`strengthOrder`, from `strengthsOf` in `src/lib/results/caveats.ts`),
+ * each sentence once: the same strengths the connector's why list and the
+ * results page's 為什麼是這支 lead with (review 2026-12-14).
  */
-function describeReasons(
-  entry: AnalysisInputEntry,
-  codes: ReadonlySet<string>,
-  limit: number,
-): string[] {
-  const seen = new Set<string>();
+function strengthSentences(entry: AnalysisInputEntry, limit: number): string[] {
   const out: string[] = [];
-  for (const sub of Object.values(entry.subscores)) {
-    if (!codes.has(sub.reasonCode)) continue;
-    if (seen.has(sub.impact)) continue;
-    seen.add(sub.impact);
-    out.push(sub.impact);
+  for (const key of entry.strengthOrder) {
+    const impact = entry.subscores[key].impact;
+    if (out.includes(impact)) continue;
+    out.push(impact);
     if (out.length >= limit) break;
   }
   return out;
@@ -581,7 +581,9 @@ export function buildFallbackOutput(input: AnalysisInput): AnalysisOutput {
       caveats: [],
     };
   }
-  const positives = describeReasons(top, POSITIVE_REASON_CODES, 2);
+  // The first two strengths of the shared list (caveats.ts `strengthsOf`):
+  // what the connector's why list and the results page lead with.
+  const positives = strengthSentences(top, 2);
   // The shared caveat rule (src/lib/results/caveats.ts): the same caveats, in
   // the same order and wording, as the results page and the connector.
   const tradeoffs = top.caveatOrder.map((k) => top.subscores[k].impact);
@@ -635,7 +637,9 @@ function buildFallbackOutputZhTw(input: AnalysisInput): AnalysisOutput {
       caveats: [],
     };
   }
-  const positives = describeReasons(top, POSITIVE_REASON_CODES, 2);
+  // The first two strengths of the shared list (caveats.ts `strengthsOf`):
+  // what the connector's why list and the results page lead with.
+  const positives = strengthSentences(top, 2);
   // The shared caveat rule (src/lib/results/caveats.ts): the same caveats, in
   // the same order and wording, as the results page and the connector.
   const tradeoffs = top.caveatOrder.map((k) => top.subscores[k].impact);

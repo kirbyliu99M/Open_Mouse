@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
+import {
+  buildFallbackOutput,
+  buildPrompt,
+} from "../../src/server/analysis/analyse";
 import { computeCacheKey } from "../../src/server/analysis/cache";
 import { buildAnalysisInput } from "../../src/server/analysis/input";
 import { collectNumbers } from "../../src/server/analysis/numerals";
 import type { FitEntry, ReasonCode } from "../../src/lib/contracts/fit";
 import { en } from "../../src/lib/copy/fit-bands";
-import { CAVEAT_MAX, shownCaveats } from "../../src/lib/results/caveats";
+import {
+  CAVEAT_MAX,
+  shownCaveats,
+  strengthsOf,
+} from "../../src/lib/results/caveats";
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
 
 describe("buildAnalysisInput", () => {
@@ -270,6 +278,90 @@ describe("buildAnalysisInput — the shared caveat rule (caveats.ts, 2026-12-14)
     // Deficits: length 18, grip width 17.5, height 8, flare 4; thumb is mild.
     expect(top.caveatOrder).toEqual(["length", "gripWidth", "heightHump"]);
     expect(top.caveatOrder.length).toBeLessThanOrEqual(CAVEAT_MAX);
+  });
+
+  it("grades only the shown caveats, and the prompt carries their order (review 2026-12-14)", () => {
+    // Five caveats: four strong, then the thumb (75, mild). Only the first
+    // three by deficit are shown on the page and in the connector.
+    const entry = makeEntry({
+      subscores: {
+        length: at(40, "length_long", 0.3),
+        gripWidth: at(30, "width_narrow", 0.25),
+        heightHump: at(60, "height_high", 0.2),
+        frontFlare: at(60, "flare_crowds_fingers", 0.1),
+        thumb: at(75, "thumb_rest_missing", 0.1),
+        weight: at(null, "no_preference", 0.05),
+      },
+    });
+    const input = buildAnalysisInput(fitOf(entry), makeMeasurements(), "en");
+    const top = input.topPicks[0]!;
+    const flagged = Object.entries(top.subscores)
+      .filter(([, sub]) => sub.caveat !== undefined)
+      .map(([key]) => key);
+    expect(flagged.sort()).toEqual([...top.caveatOrder].sort());
+    expect(top.subscores.frontFlare).not.toHaveProperty("caveat");
+    expect(top.subscores.thumb).not.toHaveProperty("caveat");
+    // Unflagged caveats keep a graded sentence: a mild one never reads as a problem.
+    expect(top.subscores.frontFlare.impact).toBe(
+      en.impact.flare_crowds_fingers,
+    );
+    expect(top.subscores.thumb.impact).toBe(en.impactMild.thumb_rest_missing);
+    const prompt = buildPrompt(input);
+    expect(prompt).toContain(
+      '"caveatOrder":["length","gripWidth","heightHump"]',
+    );
+    expect(prompt).toContain('named in "caveatOrder", in that order');
+    const zh = buildPrompt(
+      buildAnalysisInput(fitOf(entry), makeMeasurements(), "zh-TW"),
+    );
+    expect(zh).toContain('"caveatOrder":["length","gripWidth","heightHump"]');
+    expect(zh).toContain("只取自「caveatOrder」列出的子分數");
+  });
+
+  it("leads the fallback with the same strengths as the page and the connector", () => {
+    const entry = makeEntry({
+      subscores: {
+        length: at(80, "length_ideal", 0.3),
+        gripWidth: at(92, "width_ideal", 0.25),
+        heightHump: at(85, "height_ideal", 0.2),
+        frontFlare: at(95, "flare_supports_fingers", 0.1),
+        thumb: at(85, "thumb_neutral", 0.1),
+        weight: at(96, "weight_in_range", 0.05),
+      },
+    });
+    const input = buildAnalysisInput(fitOf(entry), makeMeasurements(), "en");
+    const top = input.topPicks[0]!;
+    expect(top.strengthOrder).toEqual(
+      strengthsOf(entry).map((s) => s.subscore),
+    );
+    expect(top.strengthOrder.slice(0, 2)).toEqual(["weight", "frontFlare"]);
+    const out = buildFallbackOutput(input);
+    expect(out.whyTopPick).toContain(en.impact.weight_in_range);
+    expect(out.whyTopPick).toContain(en.impact.flare_supports_fingers);
+    expect(out.whyTopPick).not.toContain(en.impact.width_ideal);
+  });
+
+  it("sends no fair sentence when the shown caveats are all small notes, and the headline line does not point at one", () => {
+    const entry = makeEntry({
+      total: 69,
+      subscores: {
+        length: at(100, "length_ideal", 0.3),
+        gripWidth: at(86, "width_narrow", 0.25),
+        heightHump: at(70, "height_high", 0.2),
+        frontFlare: at(80, "flare_neutral", 0.1),
+        thumb: at(75, "thumb_rest_missing", 0.1),
+        weight: at(null, "no_preference", 0.05),
+      },
+    });
+    const input = buildAnalysisInput(fitOf(entry), makeMeasurements(), "en");
+    const top = input.topPicks[0]!;
+    expect(top.band).toBe("fair");
+    expect(top.caveatOrder).toEqual(["heightHump", "gripWidth", "thumb"]);
+    expect(top).not.toHaveProperty("bandMeaning");
+    const prompt = buildPrompt(input);
+    expect(prompt).not.toContain("starting from its band meaning");
+    expect(prompt).toContain("It has no band meaning");
+    expect(prompt).not.toContain(en.bands.fair.meaning);
   });
 
   const noCaveat = (total: number) => {
