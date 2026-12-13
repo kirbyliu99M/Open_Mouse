@@ -1,0 +1,416 @@
+/**
+ * The hand-passport MCP server (2026-12-13, candidate, 未拍板): Streamable
+ * HTTP, stateless, answering every POST with one JSON body (no SSE stream, no
+ * session id). Enough of MCP for a claude.ai custom connector: `initialize`,
+ * `ping`, `tools/list`, `tools/call`, and notifications (202, no body).
+ *
+ * Pure apart from the injected `loadHand`, so the protocol and every tool can
+ * be tested without a database. Identity is decided before this runs (the
+ * signed link, `./link.ts`); this file never sees a key.
+ */
+import { z } from "zod";
+import { GRIP_STYLES, type FitResponse } from "../../lib/contracts/fit";
+import type { HandMeasurements } from "../../lib/contracts/measurement";
+import {
+  RECOMMEND_MAX_LIMIT,
+  buildCheckFit,
+  buildHandProfile,
+  buildRecommendation,
+  type ScanFacts,
+} from "./present";
+
+export const SUPPORTED_PROTOCOL_VERSIONS = [
+  "2025-11-25",
+  "2025-06-18",
+  "2025-03-26",
+] as const;
+export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+
+export const SERVER_INFO = {
+  name: "palmate-hand-passport",
+  title: "Palmate 手型護照",
+  version: "0.1.0-demo",
+};
+
+const INSTRUCTIONS = [
+  "Palmate 手型護照：讀取使用者在 Palmate 網站掃描的手型，估算哪些滑鼠合手。",
+  "回覆一律用繁體中文（台灣）。結果是依手型的估算，不是購買建議；使用者現在的滑鼠若已合手，請直接說不必換。",
+  "不要自行推算或補上滑鼠尺寸、分數；只轉述工具給的分級與理由。",
+  "還沒有掃描時，用 start_scan 給使用者掃描連結。",
+].join("\n");
+
+export interface HandRecord {
+  fit: FitResponse;
+  measurements: HandMeasurements;
+  scan: ScanFacts;
+}
+
+export interface LoadHandOptions {
+  gripStyle?: (typeof GRIP_STYLES)[number];
+}
+
+export interface PassportDeps {
+  /** The user's latest scan with its fit, or null when they have none. */
+  loadHand: (opts: LoadHandOptions) => Promise<HandRecord | null>;
+  /** Origin of the site the links point at, e.g. https://example.com. */
+  siteOrigin: string;
+  now?: () => Date;
+}
+
+// ---- tools ---------------------------------------------------------------
+
+const gripJson = {
+  type: "string",
+  enum: [...GRIP_STYLES],
+  description:
+    "握法：palm 趴握、claw 抓握、fingertip 指握。不填就用掃描時的答案或推估。",
+} as const;
+
+export const TOOLS = [
+  {
+    name: "get_hand_profile",
+    title: "讀取手型",
+    description:
+      "讀取使用者最近一次在 Palmate 掃描的手型：手型分級（例：中型滑鼠・抓握・寬身）、手長與掌寬（mm）、掃描日期。沒有掃描時回傳掃描連結。",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "recommend",
+    title: "推薦合手的滑鼠",
+    description:
+      "依使用者的手型列出最合手的滑鼠：名稱、分級、合手理由、要注意的地方、同款殼的其他版本。不回傳滑鼠尺寸或分數。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        grip: gripJson,
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: RECOMMEND_MAX_LIMIT,
+          description: "要幾支，預設 3。",
+        },
+        connectivity: {
+          type: "string",
+          enum: ["wired", "wireless"],
+          description: "只看有線或無線。",
+        },
+        shape: {
+          type: "string",
+          enum: ["symmetrical", "ergonomic"],
+          description: "只看對稱或人體工學形狀。",
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "check_fit",
+    title: "檢查一支滑鼠合不合手",
+    description:
+      "檢查使用者點名的一支滑鼠（例如正在考慮的、或現在用的）合不合手：分級、理由；不太適合時給替代款；找不到時列出相近名稱。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        mouse: {
+          type: "string",
+          minLength: 2,
+          maxLength: 120,
+          description: "滑鼠名稱，例如「Logitech G703」或「DeathAdder V3」。",
+        },
+        grip: gripJson,
+      },
+      required: ["mouse"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "report_outcome",
+    title: "回報使用結果",
+    description:
+      "使用者買了（或沒買）推薦的滑鼠一段時間後，回報結果：留著、退貨、還在考慮、沒買，以及舒適度。Demo 階段只確認收到，不會存檔。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        mouse: { type: "string", minLength: 2, maxLength: 120 },
+        outcome: {
+          type: "string",
+          enum: ["kept", "returned", "deciding", "did_not_buy"],
+          description:
+            "kept 留著、returned 退貨、deciding 還在考慮、did_not_buy 沒買。",
+        },
+        comfort: {
+          type: "integer",
+          minimum: 1,
+          maximum: 5,
+          description: "舒適度 1（很不舒服）到 5（很舒服），選填。",
+        },
+        note: { type: "string", maxLength: 500 },
+      },
+      required: ["mouse", "outcome"],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: "start_scan",
+    title: "取得掃描連結",
+    description:
+      "給使用者 Palmate 手型掃描的連結和步驟（約五分鐘，用手機與一張 A4 紙）。",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+] as const;
+
+const recommendArgs = z.strictObject({
+  grip: z.enum(GRIP_STYLES).optional(),
+  limit: z.number().int().min(1).max(RECOMMEND_MAX_LIMIT).optional(),
+  connectivity: z.enum(["wired", "wireless"]).optional(),
+  shape: z.enum(["symmetrical", "ergonomic"]).optional(),
+});
+const checkFitArgs = z.strictObject({
+  mouse: z.string().trim().min(2).max(120),
+  grip: z.enum(GRIP_STYLES).optional(),
+});
+const outcomeArgs = z.strictObject({
+  mouse: z.string().trim().min(2).max(120),
+  outcome: z.enum(["kept", "returned", "deciding", "did_not_buy"]),
+  comfort: z.number().int().min(1).max(5).optional(),
+  note: z.string().max(500).optional(),
+});
+const noArgs = z.strictObject({});
+
+const OUTCOME_ZH = {
+  kept: "留著",
+  returned: "退貨",
+  deciding: "還在考慮",
+  did_not_buy: "沒買",
+} as const;
+
+function scanLink(deps: PassportDeps) {
+  return {
+    url: `${deps.siteOrigin}/scan`,
+    steps: [
+      "用手機打開連結，準備一張 A4 白紙。",
+      "把手平放在空白的 A4 紙上、手指併攏，從正上方拍照。",
+      "完成後回到這裡，請助理再讀一次手型。",
+    ],
+    note: "照片留在手機上處理，網站只收到算好的尺寸。",
+  };
+}
+
+function noProfile(deps: PassportDeps) {
+  return {
+    hasProfile: false as const,
+    message: "還沒有手型掃描紀錄。",
+    scan: scanLink(deps),
+  };
+}
+
+type ToolResult = {
+  content: { type: "text"; text: string }[];
+  structuredContent: Record<string, unknown>;
+  isError: boolean;
+};
+
+function ok(body: Record<string, unknown>): ToolResult {
+  return {
+    content: [{ type: "text", text: JSON.stringify(body) }],
+    structuredContent: body,
+    isError: false,
+  };
+}
+
+function toolError(message: string): ToolResult {
+  return {
+    content: [{ type: "text", text: message }],
+    structuredContent: { error: message },
+    isError: true,
+  };
+}
+
+export async function callTool(
+  name: string,
+  rawArgs: unknown,
+  deps: PassportDeps,
+): Promise<ToolResult> {
+  const now = (deps.now ?? (() => new Date()))();
+  const args = rawArgs ?? {};
+  switch (name) {
+    case "get_hand_profile": {
+      if (!noArgs.safeParse(args).success)
+        return toolError("這個工具不需要參數。");
+      const hand = await deps.loadHand({});
+      if (!hand) return ok(noProfile(deps));
+      return ok(buildHandProfile(hand.fit, hand.measurements, hand.scan, now));
+    }
+    case "recommend": {
+      const parsed = recommendArgs.safeParse(args);
+      if (!parsed.success)
+        return toolError(
+          "參數不正確：grip、limit（1–5）、connectivity、shape。",
+        );
+      const hand = await deps.loadHand({ gripStyle: parsed.data.grip });
+      if (!hand) return ok(noProfile(deps));
+      return ok(buildRecommendation(hand.fit, parsed.data, deps.siteOrigin));
+    }
+    case "check_fit": {
+      const parsed = checkFitArgs.safeParse(args);
+      if (!parsed.success) return toolError("請給一個滑鼠名稱（2–120 字）。");
+      const hand = await deps.loadHand({ gripStyle: parsed.data.grip });
+      if (!hand) return ok(noProfile(deps));
+      return ok(buildCheckFit(hand.fit, parsed.data.mouse, deps.siteOrigin));
+    }
+    case "report_outcome": {
+      const parsed = outcomeArgs.safeParse(args);
+      if (!parsed.success)
+        return toolError(
+          "請給滑鼠名稱和結果（kept、returned、deciding、did_not_buy）。",
+        );
+      // Demo (candidate, 未拍板): nothing is stored. Keeping outcomes needs a
+      // privacy-policy update and fresh consent first (memory 2026-12-13).
+      return ok({
+        received: true,
+        stored: false,
+        mouse: parsed.data.mouse,
+        outcome: OUTCOME_ZH[parsed.data.outcome],
+        comfort: parsed.data.comfort ?? null,
+        message: "收到，謝謝。目前是 Demo，這筆回報不會存檔。",
+      });
+    }
+    case "start_scan": {
+      if (!noArgs.safeParse(args).success)
+        return toolError("這個工具不需要參數。");
+      return ok(scanLink(deps));
+    }
+    default:
+      return toolError(`沒有這個工具：${name}`);
+  }
+}
+
+// ---- JSON-RPC ------------------------------------------------------------
+
+const requestSchema = z.object({
+  jsonrpc: z.literal("2.0"),
+  id: z.union([z.string(), z.number()]).optional(),
+  method: z.string(),
+  params: z.record(z.string(), z.unknown()).optional(),
+});
+
+type JsonRpcId = string | number | null;
+
+function rpcResult(id: JsonRpcId, result: unknown) {
+  return { jsonrpc: "2.0" as const, id, result };
+}
+
+function rpcError(id: JsonRpcId, code: number, message: string) {
+  return { jsonrpc: "2.0" as const, id, error: { code, message } };
+}
+
+export function negotiateVersion(requested: unknown): string {
+  return typeof requested === "string" &&
+    (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)
+    ? requested
+    : LATEST_PROTOCOL_VERSION;
+}
+
+/**
+ * One JSON-RPC message in, one JSON-RPC message out, or null for a
+ * notification (the HTTP layer answers 202 with no body).
+ */
+export async function handleMessage(
+  message: unknown,
+  deps: PassportDeps,
+): Promise<Record<string, unknown> | null> {
+  const parsed = requestSchema.safeParse(message);
+  if (!parsed.success) return rpcError(null, -32600, "Invalid Request");
+  const { id, method, params } = parsed.data;
+  if (id === undefined) return null; // notification
+
+  switch (method) {
+    case "initialize":
+      return rpcResult(id, {
+        protocolVersion: negotiateVersion(params?.protocolVersion),
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: SERVER_INFO,
+        instructions: INSTRUCTIONS,
+      });
+    case "ping":
+      return rpcResult(id, {});
+    case "tools/list":
+      return rpcResult(id, { tools: TOOLS });
+    case "tools/call": {
+      const name = params?.name;
+      if (typeof name !== "string")
+        return rpcError(id, -32602, "Missing tool name");
+      if (!TOOLS.some((t) => t.name === name)) {
+        return rpcError(id, -32602, `Unknown tool: ${name}`);
+      }
+      try {
+        return rpcResult(id, await callTool(name, params?.arguments, deps));
+      } catch {
+        return rpcResult(id, toolError("暫時讀不到手型資料，請稍後再試。"));
+      }
+    }
+    default:
+      return rpcError(id, -32601, "Method not found");
+  }
+}
+
+function jsonResponse(
+  status: number,
+  body: unknown,
+  extra?: HeadersInit,
+): Response {
+  return new Response(body === undefined ? null : JSON.stringify(body), {
+    status,
+    headers: {
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      "cache-control": "no-store",
+      ...extra,
+    },
+  });
+}
+
+export const MAX_BODY_BYTES = 64 * 1024;
+
+/** The HTTP side of one POST: body → JSON-RPC → response. */
+export async function handleMcpPost(
+  request: Request,
+  deps: PassportDeps,
+): Promise<Response> {
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
+    return jsonResponse(413, rpcError(null, -32600, "Request too large"));
+  }
+  let message: unknown;
+  try {
+    message = JSON.parse(text);
+  } catch {
+    return jsonResponse(400, rpcError(null, -32700, "Parse error"));
+  }
+  if (Array.isArray(message)) {
+    return jsonResponse(
+      400,
+      rpcError(null, -32600, "Batches are not supported"),
+    );
+  }
+  const reply = await handleMessage(message, deps);
+  if (reply === null) return jsonResponse(202, undefined);
+  return jsonResponse(200, reply);
+}
