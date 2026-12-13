@@ -37,6 +37,28 @@
  * Kirby turned GA "Enhanced measurement" off in the GA admin (2026-11-11).
  * Turning it back on makes this sentence untrue. One local export folder only:
  * scripts/tester-delete.ts cleans just that folder.
+ *
+ * HAND-PASSPORT ADDENDUM (spec 7.2 as amended by decisions 2026-12-13 #6 and
+ * red-team #14): DRAFT, 草稿，未拍板 (candidate). Kirby reads it before any
+ * push; it is kept to this file so it can be reviewed on its own. It adds item
+ * 三.9 / 3.9, the "you asked us to send it" exception in 一 and 五, and the
+ * "use through an AI assistant counts" clause in 三.4 / 3.4 (last_active_at is
+ * stamped only on a successful tools/call, src/server/passport-mcp/
+ * bearer-handler.ts). Facts it rests on: the grant row is
+ * `mcp-rt:<account id>:<family>` → sha256 of the refresh token, expiry, and
+ * the family id carries the connection time (`makeFamilyId`,
+ * src/server/passport-mcp/oauth/grant-store.ts); the family is capped at 90
+ * days (tokens.ts); the daily expire-sessions cron sweeps expired rows; the
+ * tools send hand type, hand length and palm width, which hand, grip (and
+ * whether it was stated), scan date, whether the sizes were typed in, and
+ * mouse picks with their bands and reasons, never photos or the e-mail
+ * (src/server/passport-mcp/present.ts). The consent screen's list
+ * (`canRead` in src/lib/copy/oauth.ts) is the short form of this item and
+ * links here; its legal line names 「第三節第 9 項「連接 AI 助理」」, so keep
+ * the item's title and number in step with it. Anthropic is NOT listed in section 四
+ * as a provider: the person starts the disclosure (spec 7.2, inference; Kirby
+ * decides). TODO(Kirby): `updated` must become the real publish date when this
+ * ships; it is left unchanged here on purpose.
  */
 import type { Locale } from "../contracts/locale";
 import { pickCopy } from "../i18n/copy";
@@ -76,7 +98,7 @@ export const zhTW: LegalCopy = {
       paragraphs: [
         "照片預設不離開你的裝置。掃描時，照片只在你的瀏覽器裡分析。只有你在掃描失敗時按下「傳送這張照片，幫我們修正」，或按「數字看起來不對？」回報，並勾選同意，照片才會上傳。資料測試者同意參加時也同意附上照片，每一張都可以取消（見第三節第 8 項）。",
         "測量數值預設會保留一份不連到帳號的副本。送出掃描前，畫面上有「保留一份不記名的數值副本」開關，預設開啟，可以關掉。",
-        "我們不販售個人資料。除了第四節列出、代我們處理資料的服務商，我們不把單筆資料提供給品牌或其他第三方。",
+        "我們不販售個人資料。除了第四節列出、代我們處理資料的服務商，我們不把單筆資料提供給品牌或其他第三方；你自己要求傳給你連接的 AI 助理的資料除外（見第三節第 9 項）。",
       ],
     },
     {
@@ -93,11 +115,13 @@ export const zhTW: LegalCopy = {
         "1. 掃描結果。內容：手長、手寬等手部尺寸、左右手、你自己選的握法與手掌厚度（薄／中／厚），以及推薦結果。用途：計算並顯示適合你的滑鼠。保存：未登入時，建立後 24 小時內刪除；登入時保存在你的帳號，直到你刪除帳號，或帳號 90 天未使用時連同帳號一起刪除。",
         "2. 不記名的數值副本（預設開啟，可以關掉）。內容：手長、手掌長、手寬與各指長度（取整到 1 公釐）、左右手、你自己選的握法與手掌厚度（沒選就不記）、校正方式、量測版本、送出的月份（以世界標準時間計）；不含照片、帳號、IP 或裝置資訊，也沒有任何連回該次掃描的欄位。用途：改善量測與推薦的準確度；整理成手型分布等統計，供內部研究與對外發布（見第五節）。保存：本服務營運期間，服務終止時刪除；刪除方式見第六節。",
         "3. 自願上傳的照片（預設不上傳）。內容：手背與紙張或卡片附近範圍的裁切照片（用卡片量測時，偵測到的卡片會先在你的裝置上塗黑；拍攝位置等檔案資訊會移除），以及隨照片附上的資料：這次量到的手長與手寬（取整到 1 公釐）、你回報的正確數字（如果有填）、觸發原因（掃描失敗或數字不對）與失敗代碼、左右手、紙張或卡片種類、量測版本、裝置類別（手機／平板／電腦）、拍照或從相簿選取、照片尺寸、上傳日期。用途：找出量測錯誤的原因並修正。保存：上傳後約 6 個月（180 天）自動刪除；你也可以隨時用刪除碼提早刪除。",
-        "4. 帳號資料（只有用 Google 登入時）。內容：Google 提供的姓名、Email、大頭貼、登入所需的授權資料，以及最後使用時間。用途：讓你保存與查看結果。保存：直到你刪除帳號，或帳號 90 天未使用時自動刪除。",
+        "4. 帳號資料（只有用 Google 登入時）。內容：Google 提供的姓名、Email、大頭貼、登入所需的授權資料，以及最後使用時間。用途：讓你保存與查看結果。保存：直到你刪除帳號，或帳號 90 天未使用時自動刪除（透過你連接的 AI 助理讀取資料也算使用）。",
         "5. 問卷與結果評分（自願填寫）。問卷內容：滑鼠使用經驗、滿意度、困擾點、主要用途、握法、目錄外滑鼠的品牌與尺寸感受、留言；手部尺寸以 5 公釐分組。結果評分內容：星等與留言，並附上伺服器從掃描讀出的快照：手型分類、握法、校正方式、手掌厚度、推薦前三名與適配等級、引擎版本、網頁語言。用途：改善推薦；問卷統計會在結果頁顯示給手型相近的其他使用者（見第五節）。登入時送出的問卷與評分會連到你的帳號，問卷可以在「帳號」頁查看與修改。保存：登入時送出的資料跟著帳號刪除；未登入時送出的資料在本服務營運期間保留，服務終止時刪除。",
         "6. 連線資料。內容：你的 IP 位址只以雜湊值暫存，用於流量限制與防止濫用；主機服務商（Vercel）也會留存一般的請求紀錄。用途：維護網站安全。保存：流量限制的雜湊值約 24 小時；主機紀錄依該服務商的設定。",
         "7. 使用統計與錯誤紀錄。PostHog 記錄頁面瀏覽、按鈕與掃描流程事件，以及照片品質的粗略分級（不含測量值），也會收到瀏覽器種類、作業系統、螢幕大小、語言與時區等裝置資訊；不使用 cookie，只在分頁開著時暫存一個隨機識別碼，不會把你的 IP 傳給 PostHog，也不錄製畫面。Google Analytics 在你按下 cookie「同意」後才載入；依 Google 的運作方式，會收到你的 IP 位址與瀏覽器資訊。Sentry 在網站出錯時收到錯誤訊息與瀏覽器種類，並記錄約八成頁面載入與請求的效能追蹤（取樣率 0.8）；Email、IP、帳號與帶單位的測量數值會先移除。保存：依各服務商的設定。",
         "8. 資料測試者的紀錄（只適用於在測試頁面同意參加的人，需年滿 18 歲）。測試者填寫自己用卷尺量的數值並掃描，讓我們檢查量測準不準；一般掃描不會產生這些紀錄。內容：測試者代號（瀏覽器隨機產生，例如 WK7Q2M9XA；受邀者則是我們給的代號，例如 P07）、日期（不含時間；照片檔有上傳時間）、同意說明的版本、卷尺數值、拍攝條件（手機型號、左右手、桌面、光線、參考物等）、掃描過程與結果（嘗試次數、失敗原因、App 量到的數值與量測設定），以及一張和第 3 項同樣處理過的照片（每一張都可以在開始掃描前取消）。不含姓名、Email、帳號或 IP；網站共通的主機與錯誤紀錄（第 6、7 項）仍然適用。測試頁面不送 PostHog 和 Google Analytics 事件。用途：只用於改善量測準確度。保存：照片約 180 天後自動刪除；數值保留到我們刪除或你要求刪除。資料可能匯出到專案負責人的電腦，一樣遵守這些規定。",
+        // DRAFT (草稿，未拍板): hand-passport addendum, spec 7.2 + decisions #14.
+        "9. 連接 AI 助理（只有你自己在 Claude 等 AI 助理加入我們的連接器並按下「允許」時）。內容：我們依你的要求，把你最近一次掃描的這些資料傳給這個助理：手型（適合你的滑鼠類型）、手長和掌寬、握法（以及是你自己選的還是推估的）、左右手、掃描日期、尺寸是不是你自己輸入的，以及滑鼠建議（哪些滑鼠合手、合手程度和理由）；不傳照片、Email、其他帳號資料或其他人的資料。我們不會把你的手型交給商店。我們這邊只保存連接代碼的雜湊值、效期、連接時間和你的帳號編號。用途：讓你在 AI 助理裡查詢適合你的滑鼠。保存：直到你在「我的檔案」頁中斷連接、刪除帳號，或連接過期（最長 90 天）為止，過期的紀錄每天清除。資料傳到助理之後，依該服務的規定處理。",
       ],
     },
     {
@@ -119,7 +143,7 @@ export const zhTW: LegalCopy = {
     {
       heading: "五、對外分享與統計",
       paragraphs: [
-        "我們不販售個人資料。除了第四節的服務商，我們不把單筆資料提供給品牌或其他第三方。",
+        "我們不販售個人資料。除了第四節的服務商，我們不把單筆資料提供給品牌或其他第三方；你自己要求傳給你連接的 AI 助理的資料除外（見第三節第 9 項）。",
         "網站上：結果頁的「手掌大小相近的人這樣評價」，至少要有 5 人的問卷資料才會顯示。人數很少時，知道其他填答者答案的人仍可能推算出某一個人的回答，請留意。",
         "網站以外（例如研究報告、與品牌交流）：只使用彙總統計，任何人數少於 10 人的分組都不公開。",
         "新用途：想把資料用在這裡沒寫到的目的時，我們會先更新本政策並另外取得你的同意；之前蒐集的資料不會直接拿去用。",
@@ -243,7 +267,7 @@ export const en: LegalCopy = {
       paragraphs: [
         "By default your photo does not leave your device. When you scan, the photo is analysed only in your browser. It is uploaded only if you press “Send this photo to help us fix it” after a failed scan, or report with “Numbers look wrong?”, and tick the consent box. Data testers agree to attach photos when they take part, and can untick any of them (see 3.8).",
         "By default we keep a copy of the measurements that is not linked to any account. Before you send a scan, the screen shows a switch, “Keep an unnamed copy of these numbers”, which is on by default and which you can turn off.",
-        "We do not sell personal data. Apart from the providers listed in section 4, which process data on our behalf, we do not give individual records to brands or any other third party.",
+        "We do not sell personal data. Apart from the providers listed in section 4, which process data on our behalf, we do not give individual records to brands or any other third party, except what you yourself ask us to send to an AI assistant you connect (see 3.9).",
       ],
     },
     {
@@ -260,11 +284,13 @@ export const en: LegalCopy = {
         "3.1 Scan results. What: hand sizes such as hand length and width, which hand, the grip and palm thickness (thin, medium or thick) you chose yourself, and the rankings. Why: to work out and show the mice that suit you. Kept: without an account, deleted within 24 hours of the scan; with an account, kept in it until you delete the account, or deleted with the account after 90 days without use.",
         "3.2 The unnamed copy of the measurements (on by default; you can turn it off). What: hand length, palm length, palm width and finger lengths (rounded to 1 mm), which hand, the grip and palm thickness you chose yourself (left out if you chose none), the calibration method, the measuring version, and the month it was sent (in UTC). No photo, account, IP address or device information, and no field that leads back to the scan. Why: to make the measurements and rankings more accurate, and for statistics such as the spread of hand shapes, for our own research and for publication (see section 5). Kept: for as long as the service runs, and deleted when it closes; how to have it deleted is in section 6.",
         "3.3 Photos you chose to upload (not uploaded by default). What: a cropped photo of the back of the hand and the area around the paper or card (in card mode the detected card is blacked out on your device first, and file details such as where it was taken are removed), with what comes with it: the hand length and width measured this time (rounded to 1 mm), the right numbers you reported (if you entered them), why it was sent (a failed scan or wrong numbers) and the failure code, which hand, the paper or card type, the measuring version, the kind of device (phone, tablet or computer), whether it was taken with the camera or picked from the gallery, the photo's size, and the upload date. Why: to find and fix the causes of measuring errors. Kept: deleted automatically about 6 months (180 days) after upload; you can also delete it earlier at any time with its deletion code.",
-        "3.4 Account (only if you sign in with Google). What: the name, email and picture Google provides, what sign-in needs, and when you last used the account. Why: so you can keep and see your results. Kept: until you delete your account, or automatically after 90 days without use.",
+        "3.4 Account (only if you sign in with Google). What: the name, email and picture Google provides, what sign-in needs, and when you last used the account. Why: so you can keep and see your results. Kept: until you delete your account, or automatically after 90 days without use (reading your data through an AI assistant you connected counts as use).",
         "3.5 Questionnaire and result ratings (optional). Questionnaire: your experience with mice, satisfaction, what bothers you, main use, grip, the brand and size feel of mice not in our catalogue, and your comment; hand sizes are kept only in 5 mm groups. Result ratings: the stars and your comment, with a snapshot the server reads from the scan: hand-type class, grip, calibration method, palm thickness, the top three picks and their fit level, the engine version, and the page language. Why: to improve the rankings; questionnaire statistics are shown on the results page to other people with similar hands (see section 5). Answers and ratings sent while signed in are linked to your account, where you can see and change your questionnaire answers. Kept: what you send while signed in is deleted with your account; what you send without an account is kept for as long as the service runs, and deleted when it closes.",
         "3.6 Connection data. What: your IP address, kept only as a hash and only for a short time, for rate limiting and to prevent abuse; our hosting provider (Vercel) also keeps ordinary request logs. Why: to keep the site safe. Kept: the rate-limit hash for about 24 hours; the hosting logs per the provider's settings.",
         "3.7 Usage statistics and error reports. PostHog records page views, button and scan-step events, and a rough grade of photo quality (no measurements); it also receives device details such as the browser, operating system, screen size, language and time zone. It uses no cookies and keeps a random identifier only while the tab is open; your IP address is not passed to PostHog, and nothing on screen is recorded. Google Analytics loads only after you press “Accept” on the cookie banner; the way Google works, it receives your IP address and browser details. Sentry receives the error message and the browser type when something breaks, and performance traces for about 80% of page loads and requests (sample rate 0.8); emails, IP addresses, account details and measurements with units are removed first. Kept: per each provider's settings.",
         "3.8 Data testers' records (only for people who agree on the test page; 18 or over). Testers type in their own tape-measure values and scan, so we can check how accurate we are; ordinary scans create no such records. What: the tester ID (made at random by the browser, for example WK7Q2M9XA; for invited testers, the ID we gave them, for example P07), the date (no time; the photo file has its upload time), the consent version, the tape values, the shot conditions (phone model, which hand, surface, lighting, reference and so on), how the scan went and what it measured (attempts, failure reasons, the app's values and settings), and one photo prepared as in 3.3 (any shot's photo can be unticked before that scan starts). No name, email, account or IP address; the site-wide hosting logs and error reports (3.6, 3.7) still apply. The test page sends no PostHog or Google Analytics events. Why: only to improve how accurately we measure. Kept: photos are deleted automatically after about 180 days; the numbers until we delete them or you ask us to. The data may be exported to the project lead's computer, under the same rules.",
+        // DRAFT (未拍板): hand-passport addendum, spec 7.2 + decisions #14.
+        "3.9 Connecting an AI assistant (only if you yourself add our connector in Claude or another AI assistant and choose Allow). What: at your request, we send that assistant these facts from your latest scan: the hand type (the mouse size that suits you), hand length and palm width, the grip (and whether you chose it or it was estimated), which hand, the scan date, whether you typed the sizes in yourself, and mouse picks (which mice fit, how well and why); never photos, your email, other account data or anyone else's data. We do not hand your hand shape to shops. On our side we keep only a hash of the connection code, its expiry, when you connected and your account ID. Why: so you can ask the assistant which mice suit you. Kept: until you disconnect on your profile page, delete your account, or the connection expires (at most 90 days); expired records are cleared daily. Once the data reaches the assistant, that service's own rules apply.",
       ],
     },
     {
@@ -282,7 +308,7 @@ export const en: LegalCopy = {
     {
       heading: "5. Sharing and statistics",
       paragraphs: [
-        "We do not sell personal data. Apart from the providers in section 4, we do not give individual records to brands or any other third party.",
+        "We do not sell personal data. Apart from the providers in section 4, we do not give individual records to brands or any other third party, except what you yourself ask us to send to an AI assistant you connect (see 3.9).",
         "On the site: “How people with a similar hand size rated these” on the results page appears only when at least 5 people's questionnaire answers are behind it. With so few people, someone who knows the other answers could still work out one person's answer; please keep that in mind.",
         "Outside the site (for example research reports or talks with brands): only aggregate statistics, and no group of fewer than 10 people is published.",
         "New uses: before using data for a purpose not written here, we will update this notice and ask for your consent separately; data collected before then is not simply reused.",
