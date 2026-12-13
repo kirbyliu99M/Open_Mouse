@@ -52,11 +52,14 @@ test.describe("/learn information page", () => {
     // name, and the step badges 1 to 6 are the order of the steps (they are
     // aria-hidden but still in innerText, so they are taken out of a clone
     // first). Every other digit fails. textContent also covers the sentences
-    // that are visually hidden on a wide screen.
+    // that are visually hidden on a wide screen. The JSON-LD <script> (dates,
+    // positions; SEO 2026-10-28) is data for crawlers, not page text.
     const text = (
       await page.locator("main").evaluate((main) => {
         const clone = main.cloneNode(true) as HTMLElement;
-        clone.querySelectorAll(".learn-card-number").forEach((n) => n.remove());
+        clone
+          .querySelectorAll(".learn-card-number, script")
+          .forEach((n) => n.remove());
         return clone.textContent ?? "";
       })
     ).replaceAll("A4", "");
@@ -74,17 +77,17 @@ test.describe("/learn information page", () => {
       page
         .locator(".learn-card--hand")
         .getByRole("link", { name: "Scan my hand", exact: true }),
-    ).toHaveAttribute("href", "/scan/easy");
+    ).toHaveAttribute("href", "/en/scan/easy");
     await expect(
       page
         .locator(".learn-card--score")
         .getByRole("link", { name: "How it works", exact: true }),
-    ).toHaveAttribute("href", "/how-it-works");
+    ).toHaveAttribute("href", "/en/how-it-works");
     const button = page
       .locator(".learn-info-cta")
       .and(page.getByRole("link", { name: "Scan my hand", exact: true }));
     await expect(button).toHaveCount(1);
-    await expect(button).toHaveAttribute("href", "/scan/easy");
+    await expect(button).toHaveAttribute("href", "/en/scan/easy");
     const box = await button.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   });

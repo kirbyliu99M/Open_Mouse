@@ -192,6 +192,75 @@ NEEDS_REVIEW["measured sheet, typed hand length"] = {
 };
 
 /**
+ * The hints on the palm-thickness answer cards. Each card is a <label> with an
+ * invisible radio (opacity 0) stretched over it, so the whole card is the tap
+ * target. Where the system font wraps a hint onto two lines in a way that
+ * puts its box partly over the radio's (the Linux font CI renders with does
+ * on the third card in dark mode, first seen 2026-12-13; Windows' does not),
+ * axe gives up: "partially overlaps other elements". So it is `sometimes`. The
+ * check runs either way: only the card's own invisible input is over the text,
+ * nothing visible, and every hint passes 4.5:1 on the dialog's opaque
+ * background with the card's own fill (the wash of the chosen card) over it.
+ */
+const ANSWER_HINT_REVIEW: Review = {
+  sometimes: true,
+  why: "Each answer card has an invisible radio stretched over it; where a hint wraps onto two lines, axe sees that input over part of the text and cannot tell which background applies.",
+  check: async (page, targets) => {
+    for (const target of targets) expect(target).toContain(".answerChoiceHint");
+    const hints = await page.evaluate(() =>
+      [...document.querySelectorAll(".answerChoiceHint")].map((hint) => {
+        hint.scrollIntoView({ block: "center" });
+        const input = hint
+          .closest(".answerChoice")!
+          .querySelector(".answerChoiceInput")!;
+        const range = document.createRange();
+        range.selectNodeContents(hint);
+        const lines = [...range.getClientRects()];
+        return {
+          fg: getComputedStyle(hint).color,
+          card: getComputedStyle(hint.closest(".answerChoiceBody")!)
+            .backgroundColor,
+          dialog: getComputedStyle(hint.closest("dialog")!).backgroundColor,
+          inputOpacity: getComputedStyle(input).opacity,
+          lines: lines.length,
+          // What is topmost at the middle of each line: the hint itself or
+          // the card's own invisible input, nothing else.
+          onTop: lines.every((line) => {
+            const el = document.elementFromPoint(
+              line.left + line.width / 2,
+              line.top + line.height / 2,
+            );
+            return el === input || (el !== null && hint.contains(el));
+          }),
+        };
+      }),
+    );
+    expect(hints.length).toBeGreaterThan(0);
+    const rgba = (c: string) => {
+      const n = (c.match(/[\d.]+/g) ?? []).map(Number);
+      return [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, n[3] ?? 1] as const;
+    };
+    for (const h of hints) {
+      expect(h.lines).toBeGreaterThan(0);
+      expect(h.onTop).toBe(true);
+      expect(h.inputOpacity).toBe("0");
+      const dialog = rgba(h.dialog);
+      expect(dialog[3]).toBe(1);
+      // The card's fill (transparent, or the chosen card's wash) over the dialog.
+      const card = rgba(h.card);
+      const a = card[3];
+      const back = `rgb(${[0, 1, 2].map((i) => Math.round(card[i]! * a + dialog[i]! * (1 - a))).join(", ")})`;
+      expect(contrast(h.fg, back), `${h.fg} on ${back}`).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+  },
+};
+NEEDS_REVIEW["palm thickness page (2 of 2)"] = {
+  "color-contrast": ANSWER_HINT_REVIEW,
+};
+
+/**
  * What may sit over the live picture (scan v2). Each is white text on a
  * translucent dark fill, and axe cannot see through the fill to the picture.
  *

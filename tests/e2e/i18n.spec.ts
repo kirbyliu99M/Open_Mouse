@@ -4,11 +4,11 @@ import {
   en as footerEn,
   zhTW as footerZh,
 } from "../../src/lib/copy/site-footer";
-import {
-  en as siteMetaEn,
-  zhTW as siteMetaZh,
-} from "../../src/lib/copy/site-meta";
 import { en as navEn, zhTW as navZh } from "../../src/lib/copy/nav";
+import {
+  en as pageMetaEn,
+  zhTW as pageMetaZh,
+} from "../../src/lib/copy/page-meta";
 
 /**
  * The server renders in the visitor's locale: cookie first, then
@@ -151,11 +151,10 @@ test.describe("switching language, from a zh-TW browser", () => {
   }) => {
     const problems = watchConsole(page);
     await page.goto("/how-it-works");
+    // /how-it-works has its own description (per-page metadata, SEO
+    // foundation 2026-10-28), not the site's.
     const description = page.locator('meta[name="description"]');
-    await expect(description).toHaveAttribute(
-      "content",
-      siteMetaZh.description,
-    );
+    await expect(description).toHaveAttribute("content", pageMetaZh.howItWorks);
     await page
       .getByTestId("site-footer")
       .getByRole("button", { name: "English" })
@@ -164,10 +163,7 @@ test.describe("switching language, from a zh-TW browser", () => {
     await expect(page.getByTestId("site-footer")).toContainText(
       footerEn.howItWorks,
     );
-    await expect(description).toHaveAttribute(
-      "content",
-      siteMetaEn.description,
-    );
+    await expect(description).toHaveAttribute("content", pageMetaEn.howItWorks);
     await expect(page).toHaveURL(/\/how-it-works$/);
     expect(problems, problems.join("\n")).toEqual([]);
   });

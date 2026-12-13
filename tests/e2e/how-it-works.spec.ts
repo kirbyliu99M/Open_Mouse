@@ -35,13 +35,14 @@ test("How it works shows the illustration, steps, privacy details and navigation
       "Scans without an account expire automatically after a while.",
     ),
   ).toBeVisible();
+  // An English visitor gets the /en URLs (SEO foundation, 2026-10-28).
   await expect(page.getByRole("link", { name: "‹ Home" })).toHaveAttribute(
     "href",
-    "/",
+    "/en",
   );
   await expect(
     page.getByRole("link", { name: "Scan my hand" }),
-  ).toHaveAttribute("href", "/scan/easy");
+  ).toHaveAttribute("href", "/en/scan/easy");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
