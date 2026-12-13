@@ -427,23 +427,64 @@ export function findMouse(fit: FitResponse, query: string): FindResult {
   return raw;
 }
 
-/** Up to `n` catalogue names sharing the most characters in order with the query. */
+/**
+ * Words that say "a mouse" rather than which one. Stripped from the query
+ * only (never from catalogue names, where Wired / Wireless tell models apart),
+ * so "Nonexistent Mouse ZZ999" does not match every "WLmouse …" name
+ * (connector feedback 2026-12-14). `\b` keeps a typed "WLmouse" whole.
+ */
+const GENERIC_WORDS =
+  /\b(?:mouse|mice|gaming|wireless|wired)\b|滑鼠|無線|有線|電競/gi;
+
+/** Length of the longest common subsequence: the tie-break between equal substrings. */
+function commonSubsequence(a: string, b: string): number {
+  let prev = new Array<number>(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    const row = new Array<number>(b.length + 1).fill(0);
+    for (let j = 1; j <= b.length; j++) {
+      row[j] =
+        a[i - 1] === b[j - 1]
+          ? prev[j - 1]! + 1
+          : Math.max(prev[j]!, row[j - 1]!);
+    }
+    prev = row;
+  }
+  return prev[b.length]!;
+}
+
+/**
+ * Up to `n` catalogue names close to a query that matched nothing; [] when
+ * nothing is close enough. The query goes through the lookup's own clean-up
+ * (Chinese brand names, colours) and loses its generic words; a name must then
+ * share an unbroken run of at least max(4, 40 % of the query) characters with
+ * it. Ties go to the longer common subsequence, then the shorter name, never
+ * to the user's fit rank (so the suggestions depend on the query, not the hand).
+ */
 export function similarNames(fit: FitResponse, query: string, n = 3): string[] {
-  const q = normaliseName(query);
-  const score = (s: string) => {
-    // Longest common substring length: cheap and good enough for typos.
+  const q = normaliseName(
+    cleanQuery(query.replace(/\bwl\s+mouse\b/gi, "wlmouse")).replace(
+      GENERIC_WORDS,
+      " ",
+    ),
+  );
+  if (q.length < 3) return [];
+  const need = Math.max(4, Math.ceil(q.length * 0.4));
+  const run = (s: string) => {
     let best = 0;
     for (let i = 0; i < q.length; i++) {
-      for (let j = i + 1; j <= q.length; j++) {
-        if (j - i > best && s.includes(q.slice(i, j))) best = j - i;
+      for (let j = i + best + 1; j <= q.length; j++) {
+        if (!s.includes(q.slice(i, j))) break;
+        best = j - i;
       }
     }
     return best;
   };
   return candidatesOf(fit)
-    .map((c) => ({ name: c.name, s: score(c.full) }))
-    .filter((c) => c.s >= 3)
-    .sort((a, b) => b.s - a.s)
+    .map((c) => ({ name: c.name, full: c.full, s: run(c.full) }))
+    .filter((c) => c.s >= need)
+    .map((c) => ({ ...c, t: commonSubsequence(q, c.full) }))
+    .sort((a, b) => b.s - a.s || b.t - a.t || a.full.length - b.full.length)
+    .filter((c, i, all) => all.findIndex((d) => d.name === c.name) === i)
     .slice(0, n)
     .map((c) => c.name);
 }

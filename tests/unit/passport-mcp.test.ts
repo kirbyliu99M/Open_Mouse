@@ -14,6 +14,7 @@ import {
   findMouse,
   normaliseName,
   SCORES_HIDDEN_NOTE,
+  similarNames,
 } from "../../src/server/passport-mcp/present";
 import {
   CARD_RESOURCE,
@@ -459,6 +460,81 @@ describe("present", () => {
     expect(u).toMatchObject({ found: false });
     expect((u as { didYouMean: string[] }).didYouMean).toContain(
       "Logitech G Pro X Superlight 2",
+    );
+  });
+});
+
+describe("similarNames (connector feedback 2026-12-14)", () => {
+  // Ranked so the junk names come first: the old code broke ties by fit rank.
+  const names = makeFit({
+    results: [
+      entry("wlmouse-huan", "WLmouse", "Huan", 95, { rank: 1 }),
+      entry("wlmouse-beast-x-mini-pro", "WLmouse", "Beast X Mini Pro", 94, {
+        rank: 2,
+      }),
+      entry(
+        "pulsar-zywoo-mini",
+        "Pulsar",
+        "ZywOo The Chosen Mouse - Mini",
+        93,
+        {
+          rank: 3,
+        },
+      ),
+      entry("ninjutso-origin-one-x", "Ninjutso", "Origin One X", 92, {
+        rank: 4,
+      }),
+      entry("logitech-superlight-2c", "Logitech", "G Pro X Superlight 2c", 91, {
+        rank: 5,
+      }),
+      entry("logitech-superlight-2", "Logitech", "G Pro X Superlight 2", 60, {
+        rank: 6,
+      }),
+      entry("logitech-g304", "Logitech", "G304 Lightspeed", 59, { rank: 7 }),
+      entry("razer-deathadder-v3-pro", "Razer", "DeathAdder V3 Pro", 58, {
+        rank: 8,
+      }),
+    ],
+  });
+
+  it.each([
+    "Nonexistent Mouse ZZ999",
+    "Nonexistent ZZ999",
+    "Gaming Mouse",
+    "無線滑鼠",
+  ])("suggests nothing for %s (generic words never match)", (q) => {
+    expect(findMouse(names, q).status).toBe("none");
+    expect(similarNames(names, q)).toEqual([]);
+    expect(buildCheckFit(names, q, ORIGIN)).toMatchObject({
+      found: false,
+      didYouMean: [],
+    });
+  });
+
+  it("puts the closest name first, not the best-fitting one", () => {
+    expect(similarNames(names, "Superlite 2")[0]).toBe(
+      "Logitech G Pro X Superlight 2",
+    );
+    expect(similarNames(names, "Deathader V3 Pro")[0]).toBe(
+      "Razer DeathAdder V3 Pro",
+    );
+  });
+
+  it("applies the Chinese brand names and keeps a brand typed with a space", () => {
+    expect(similarNames(names, "羅技 G3O4")).toContain(
+      "Logitech G304 Lightspeed",
+    );
+    expect(similarNames(names, "WL mouse Beest")).toContain(
+      "WLmouse Beast X Mini Pro",
+    );
+  });
+
+  it("leaves the lookup itself alone: 「mouse」 still finds the ZywOo by word", () => {
+    // The generic-word strip is for suggestions only; findMouse is unchanged.
+    const r = findMouse(names, "mouse");
+    expect(r.status).toBe("found");
+    expect(r.status === "found" && r.hit.name).toBe(
+      "Pulsar ZywOo The Chosen Mouse - Mini",
     );
   });
 });
