@@ -224,13 +224,122 @@ describe("present", () => {
   });
 
   it("finds mice by model, by brand + model, through a variant, case and spacing ignored", () => {
+    const name = (q: string) => {
+      const r = findMouse(record.fit, q);
+      return r.status === "found" ? r.hit.name : r.status;
+    };
     expect(normaliseName("G Pro X  Superlight-2")).toBe("gproxsuperlight2");
-    expect(findMouse(record.fit, "g703")?.name).toBe(
-      "Logitech G703 Lightspeed",
+    expect(name("g703")).toBe("Logitech G703 Lightspeed");
+    expect(name("zowie ec2-cw")).toBe("Zowie EC2-CW");
+    expect(findMouse(record.fit, "DeathAdder V3")).toMatchObject({
+      status: "found",
+      hit: { kind: "variant" },
+    });
+    expect(name("x")).toBe("none");
+  });
+
+  // Review 2026-12-13: a longer query must not land on a shorter sibling, and
+  // a short or brand-only query must not pick one mouse at random.
+  const siblings = makeFit({
+    results: [
+      entry("lg-sl", "Logitech", "G Pro X Superlight", 80, { rank: 1 }),
+      entry("lg-sl2", "Logitech", "G Pro X Superlight 2", 80, { rank: 2 }),
+      entry("gl-o2", "Glorious", "Model O 2", 80, { rank: 3 }),
+      entry("gl-o2m", "Glorious", "Model O 2 Mini", 80, { rank: 4 }),
+      entry("rz-b3", "Razer", "Basilisk V3", 80, { rank: 5 }),
+      entry("rz-b3p", "Razer", "Basilisk V3 Pro", 80, { rank: 6 }),
+      entry("as-cx", "ASUS", "ROG Chakram X", 80, { rank: 7 }),
+      entry("lg-mx", "Logitech", "MX Master 3S", 80, { rank: 8 }),
+    ],
+  });
+  const pick = (q: string) => {
+    const r = findMouse(siblings, q);
+    return r.status === "found" ? r.hit.name : r.status;
+  };
+
+  it("does not fall back to a shorter sibling", () => {
+    expect(pick("羅技 G Pro X Superlight 2")).toBe(
+      "Logitech G Pro X Superlight 2",
     );
-    expect(findMouse(record.fit, "zowie ec2-cw")?.name).toBe("Zowie EC2-CW");
-    expect(findMouse(record.fit, "DeathAdder V3")?.kind).toBe("variant");
-    expect(findMouse(record.fit, "x")).toBeNull();
+    expect(pick("G Pro X Superlight 2 白色")).toBe(
+      "Logitech G Pro X Superlight 2",
+    );
+    expect(pick("Glorious Model O 2")).toBe("Glorious Model O 2");
+    expect(pick("Basilisk V3 Pro 白")).toBe("Razer Basilisk V3 Pro");
+    expect(pick("雷蛇 Basilisk V3")).toBe("Razer Basilisk V3");
+  });
+
+  it("asks back instead of guessing, and never matches inside a word", () => {
+    expect(pick("Logitech")).toBe("ambiguous");
+    // The whole tail of one name only: gen 1. (The real catalogue also has a
+    // G305 X Superlight, so there it asks back.)
+    expect(pick("Superlight")).toBe("Logitech G Pro X Superlight");
+    expect(pick("Pro X")).toBe("ambiguous");
+    expect(pick("Superlight 2")).toBe("Logitech G Pro X Superlight 2");
+    expect(pick("MX")).toBe("Logitech MX Master 3S");
+    const c = buildCheckFit(siblings, "Logitech", ORIGIN);
+    expect(c).toMatchObject({ found: false });
+    expect((c as { didYouMean: string[] }).didYouMean).toContain(
+      "Logitech G Pro X Superlight 2",
+    );
+  });
+
+  it("recommend with a connectivity filter shows the member that matches", () => {
+    const f = makeFit({
+      results: [
+        entry("x-wired", "Brand", "Shell", 90, {
+          rank: 1,
+          mouse: {
+            ...makeEntry().mouse,
+            slug: "x-wired",
+            brand: "Brand",
+            model: "Shell",
+            connectivity: "wired",
+          },
+          variants: [
+            {
+              slug: "x-wl",
+              model: "Shell Wireless",
+              weightG: 60,
+              connectivity: "wireless",
+            },
+          ],
+        }),
+      ],
+    });
+    const r = buildRecommendation(f, { connectivity: "wireless" }, ORIGIN);
+    expect(r.items[0]).toMatchObject({
+      name: "Brand Shell Wireless",
+      connectivity: "無線",
+      sameShell: ["Brand Shell"],
+      page: `${ORIGIN}/mice/x-wl`,
+    });
+  });
+
+  it("days since scan count Taipei calendar days", () => {
+    const p = buildHandProfile(
+      record.fit,
+      record.measurements,
+      { scannedAt: new Date("2026-12-12T15:00:00Z"), calibrationMethod: null },
+      new Date("2026-12-13T00:00:00Z"),
+    );
+    expect(p.scannedOn).toBe("2026-12-12");
+    expect(p.daysSinceScan).toBe(1);
+  });
+
+  it("no string in recommend or check_fit carries a size, weight or score", () => {
+    const texts: string[] = [];
+    for (const v of [
+      buildRecommendation(record.fit, { limit: 5 }, ORIGIN),
+      buildCheckFit(record.fit, "G703", ORIGIN),
+    ]) {
+      JSON.stringify(v, (_k, x) => {
+        if (typeof x === "string") texts.push(x);
+        return x;
+      });
+    }
+    for (const t of texts)
+      expect(t).not.toMatch(/\d+(\.\d+)?\s*(mm|g\b|公克|克|分)/);
   });
 
   it("check_fit: a weak fit names stronger alternatives", () => {
@@ -313,7 +422,8 @@ describe("tools", () => {
     );
   });
 
-  it("a loader failure becomes a tool error without details", async () => {
+  it("a loader failure becomes a tool error without details, and is recorded by tool name", async () => {
+    const onToolError = vi.fn();
     const reply = await handleMessage(
       {
         jsonrpc: "2.0",
@@ -323,6 +433,7 @@ describe("tools", () => {
       },
       {
         ...deps(),
+        onToolError,
         loadHand: async () => {
           throw new Error("db down: secret detail");
         },
@@ -330,6 +441,7 @@ describe("tools", () => {
     );
     expect(JSON.stringify(reply)).not.toContain("secret detail");
     expect(reply).toMatchObject({ result: { isError: true } });
+    expect(onToolError).toHaveBeenCalledWith("recommend", expect.any(Error));
   });
 });
 
@@ -381,6 +493,66 @@ describe("protocol", () => {
     );
     expect(bad.status).toBe(400);
     expect(await bad.json()).toMatchObject({ error: { code: -32700 } });
+  });
+
+  it("refuses an unsupported MCP-Protocol-Version, accepts client responses, keeps the id of a bad request", async () => {
+    const ping = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" });
+    const bad = await handleMcpPost(
+      new Request("https://x", {
+        method: "POST",
+        headers: { "mcp-protocol-version": "1999-01-01" },
+        body: ping,
+      }),
+      deps(),
+    );
+    expect(bad.status).toBe(400);
+    const good = await handleMcpPost(
+      new Request("https://x", {
+        method: "POST",
+        headers: { "mcp-protocol-version": "2025-06-18" },
+        body: ping,
+      }),
+      deps(),
+    );
+    expect(good.status).toBe(200);
+    const resp = await handleMcpPost(
+      new Request("https://x", {
+        method: "POST",
+        body: JSON.stringify({ jsonrpc: "2.0", id: 5, result: {} }),
+      }),
+      deps(),
+    );
+    expect(resp.status).toBe(202);
+    expect(
+      await handleMessage(
+        { jsonrpc: "2.0", id: 7, method: "ping", params: null },
+        deps(),
+      ),
+    ).toMatchObject({ id: 7, result: {} });
+    const invalid = await handleMcpPost(
+      new Request("https://x", {
+        method: "POST",
+        body: JSON.stringify({ jsonrpc: "1.0", id: 9, method: "ping" }),
+      }),
+      deps(),
+    );
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({
+      id: 9,
+      error: { code: -32600 },
+    });
+    const unknown = await handleMcpPost(
+      new Request("https://x", {
+        method: "POST",
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "resources/list",
+        }),
+      }),
+      deps(),
+    );
+    expect(unknown.status).toBe(200);
   });
 
   it("tools/call returns text and structured content, no-store", async () => {

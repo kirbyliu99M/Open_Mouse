@@ -55,6 +55,8 @@ export interface PassportDeps {
   /** Origin of the site the links point at, e.g. https://example.com. */
   siteOrigin: string;
   now?: () => Date;
+  /** Records a failed tool call: the tool name and the error's class, never its message or arguments. */
+  onToolError?: (tool: string, error: unknown) => void;
 }
 
 // ---- tools ---------------------------------------------------------------
@@ -309,7 +311,13 @@ const requestSchema = z.object({
   jsonrpc: z.literal("2.0"),
   id: z.union([z.string(), z.number()]).optional(),
   method: z.string(),
-  params: z.record(z.string(), z.unknown()).optional(),
+  params: z.record(z.string(), z.unknown()).nullish(),
+});
+
+/** A JSON-RPC response or error sent TO the server: accepted and ignored (202). */
+const clientResponseSchema = z.object({
+  jsonrpc: z.literal("2.0"),
+  id: z.union([z.string(), z.number(), z.null()]),
 });
 
 type JsonRpcId = string | number | null;
@@ -338,7 +346,17 @@ export async function handleMessage(
   deps: PassportDeps,
 ): Promise<Record<string, unknown> | null> {
   const parsed = requestSchema.safeParse(message);
-  if (!parsed.success) return rpcError(null, -32600, "Invalid Request");
+  if (!parsed.success) {
+    const id =
+      typeof message === "object" && message !== null && "id" in message
+        ? (message as { id: unknown }).id
+        : null;
+    return rpcError(
+      typeof id === "string" || typeof id === "number" ? id : null,
+      -32600,
+      "Invalid Request",
+    );
+  }
   const { id, method, params } = parsed.data;
   if (id === undefined) return null; // notification
 
@@ -363,7 +381,8 @@ export async function handleMessage(
       }
       try {
         return rpcResult(id, await callTool(name, params?.arguments, deps));
-      } catch {
+      } catch (error) {
+        deps.onToolError?.(name, error);
         return rpcResult(id, toolError("暫時讀不到手型資料，請稍後再試。"));
       }
     }
@@ -410,7 +429,26 @@ export async function handleMcpPost(
       rpcError(null, -32600, "Batches are not supported"),
     );
   }
+  const version = request.headers.get("mcp-protocol-version");
+  if (
+    version !== null &&
+    !(SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(version)
+  ) {
+    return jsonResponse(
+      400,
+      rpcError(null, -32600, "Unsupported MCP-Protocol-Version"),
+    );
+  }
+  const isRequestOrNote =
+    typeof message === "object" && message !== null && "method" in message;
+  if (!isRequestOrNote && clientResponseSchema.safeParse(message).success) {
+    return jsonResponse(202, undefined);
+  }
   const reply = await handleMessage(message, deps);
   if (reply === null) return jsonResponse(202, undefined);
-  return jsonResponse(200, reply);
+  // An invalid message is the client's fault (400); a valid request whose
+  // method or tool we do not offer is still a normal JSON-RPC answer (200).
+  const invalid =
+    "error" in reply && (reply.error as { code: number }).code === -32600;
+  return jsonResponse(invalid ? 400 : 200, reply);
 }

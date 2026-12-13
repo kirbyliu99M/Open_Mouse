@@ -6,6 +6,12 @@ import {
 } from "../../../../server/passport-mcp/handler";
 import { readPassportMcpConfig } from "../../../../server/passport-mcp/link";
 import { createLoadHand } from "../../../../server/passport-mcp/load";
+import { log } from "../../../../server/log";
+
+/** Error class only: a message could carry data, and the key is in the URL. */
+function errorKind(error: unknown): string {
+  return error instanceof Error ? error.name : typeof error;
+}
 
 /**
  * Hand-passport MCP connector (2026-12-13, candidate, 未拍板): the signed link
@@ -32,7 +38,11 @@ async function handle(
     buildDeps: (userId) => ({
       loadHand: createLoadHand(userId),
       siteOrigin: new URL(request.url).origin,
+      onToolError: (tool, error) =>
+        log.error("passport_mcp.tool_failed", { tool, kind: errorKind(error) }),
     }),
+    onError: (stage, error) =>
+      log.error("passport_mcp.failed", { stage, kind: errorKind(error) }),
   });
 }
 

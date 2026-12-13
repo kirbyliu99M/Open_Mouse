@@ -80,9 +80,13 @@ export function buildHandProfile(
   scan: ScanFacts,
   now: Date,
 ) {
+  // Calendar days in Taipei, the same calendar as `scannedOn`.
   const days = Math.max(
     0,
-    Math.floor((now.getTime() - scan.scannedAt.getTime()) / 86_400_000),
+    Math.round(
+      (Date.parse(taipeiDate(now)) - Date.parse(taipeiDate(scan.scannedAt))) /
+        86_400_000,
+    ),
   );
   return {
     hasProfile: true as const,
@@ -126,11 +130,29 @@ function bandWords(entry: FitEntry, scoresHidden: boolean) {
   };
 }
 
+const CONNECTIVITY_ZH = { wireless: "無線", wired: "有線" } as const;
+
 export function presentEntry(
   entry: FitEntry,
   scoresHidden: boolean,
   siteOrigin: string,
+  /** Show the shell member with this connectivity, when the main one is not. */
+  want?: "wired" | "wireless",
 ) {
+  const members = [
+    {
+      slug: entry.mouse.slug,
+      model: entry.mouse.model,
+      connectivity: entry.mouse.connectivity ?? null,
+    },
+    ...(entry.variants ?? []).map((v) => ({
+      slug: v.slug,
+      model: v.model,
+      connectivity: v.connectivity ?? null,
+    })),
+  ];
+  const shown =
+    (want && members.find((m) => m.connectivity === want)) || members[0]!;
   const codes = codesOf(entry);
   const why = codes
     .filter((c) => POSITIVE_REASON_CODES.has(c.code))
@@ -141,20 +163,17 @@ export function presentEntry(
     .slice(0, 1)
     .map((c) => BAND_COPY.impact[c.code]);
   return {
-    name: displayName(entry.mouse.brand, entry.mouse.model),
+    name: displayName(entry.mouse.brand, shown.model),
     ...bandWords(entry, scoresHidden),
     why,
     watchOut,
-    sameShell: (entry.variants ?? []).map((v) =>
-      displayName(entry.mouse.brand, v.model),
-    ),
-    connectivity:
-      entry.mouse.connectivity === "wireless"
-        ? "無線"
-        : entry.mouse.connectivity === "wired"
-          ? "有線"
-          : null,
-    page: `${siteOrigin}/mice/${encodeURIComponent(entry.mouse.slug)}`,
+    sameShell: members
+      .filter((m) => m !== shown)
+      .map((m) => displayName(entry.mouse.brand, m.model)),
+    connectivity: shown.connectivity
+      ? CONNECTIVITY_ZH[shown.connectivity]
+      : null,
+    page: `${siteOrigin}/mice/${encodeURIComponent(shown.slug)}`,
   };
 }
 
@@ -189,7 +208,7 @@ export function buildRecommendation(
   const items = fit.results
     .filter((e) => matchesFilters(e, opts))
     .slice(0, limit)
-    .map((e) => presentEntry(e, scoresHidden, siteOrigin));
+    .map((e) => presentEntry(e, scoresHidden, siteOrigin, opts.connectivity));
   return {
     handType: handTypeLabelZh(fit),
     gripUsed: GRIP_ZH[fit.gripStyle.used],
@@ -206,74 +225,146 @@ export function normaliseName(s: string): string {
   return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
+/** Brand names people type in Chinese, mapped to the catalogue's spelling. */
+const BRAND_ALIASES: readonly [RegExp, string][] = [
+  [/羅技/g, "logitech "],
+  [/雷蛇/g, "razer "],
+  [/卓威/g, "zowie "],
+  [/海盜船/g, "corsair "],
+  [/華碩/g, "asus "],
+  [/賽睿/g, "steelseries "],
+];
+/** Colour words that never decide which shell a mouse is. */
+const COLOUR_WORDS =
+  /(白色|黑色|粉色|粉紅|紅色|藍色|綠色|紫色|white|black|pink|red|blue|green|purple)/gi;
+
+function cleanQuery(query: string): string {
+  let q = query;
+  for (const [re, to] of BRAND_ALIASES) q = q.replace(re, to);
+  return q.replace(COLOUR_WORDS, " ");
+}
+
+/** Normalised suffixes of a name that start on a word: "ASUS ROG Chakram X" → asusrogchakramx, rogchakramx, chakramx, x. */
+function wordStarts(name: string): string[] {
+  const words = name
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length > 0);
+  return words.map((_, i) => words.slice(i).join(""));
+}
+
 interface Candidate {
   full: string;
   model: string;
   name: string;
+  starts: string[];
   kind: "ranked" | "variant" | "excluded";
   entry?: FitEntry;
   exclusion?: FitResponse["excluded"][number];
 }
 
+function candidate(
+  brand: string,
+  model: string,
+  rest: Pick<Candidate, "kind" | "entry" | "exclusion">,
+): Candidate {
+  const name = displayName(brand, model);
+  return {
+    full: normaliseName(name),
+    model: normaliseName(model),
+    name,
+    starts: wordStarts(name),
+    ...rest,
+  };
+}
+
 function candidatesOf(fit: FitResponse): Candidate[] {
   const out: Candidate[] = [];
   for (const e of fit.results) {
-    const name = displayName(e.mouse.brand, e.mouse.model);
-    out.push({
-      full: normaliseName(name),
-      model: normaliseName(e.mouse.model),
-      name,
-      kind: "ranked",
-      entry: e,
-    });
+    out.push(
+      candidate(e.mouse.brand, e.mouse.model, { kind: "ranked", entry: e }),
+    );
     for (const v of e.variants ?? []) {
-      const vname = displayName(e.mouse.brand, v.model);
-      out.push({
-        full: normaliseName(vname),
-        model: normaliseName(v.model),
-        name: vname,
-        kind: "variant",
-        entry: e,
-      });
+      out.push(
+        candidate(e.mouse.brand, v.model, { kind: "variant", entry: e }),
+      );
     }
   }
   for (const x of fit.excluded) {
-    const name = displayName(x.brand, x.model);
-    out.push({
-      full: normaliseName(name),
-      model: normaliseName(x.model),
-      name,
-      kind: "excluded",
-      exclusion: x,
-    });
+    out.push(candidate(x.brand, x.model, { kind: "excluded", exclusion: x }));
   }
   return out;
 }
 
-/**
- * The catalogue entry a typed name means: an exact match on brand + model or
- * on the model alone first; otherwise the single entry whose name contains the
- * query, or is contained in it, with the closest length. Null when nothing (or
- * nothing unambiguous) matches.
- */
-export function findMouse(fit: FitResponse, query: string): Candidate | null {
-  const q = normaliseName(query);
-  if (q.length < 2) return null;
-  const all = candidatesOf(fit);
+/** Same shell (one ranked card) or same excluded row: one mouse for ambiguity. */
+function identity(c: Candidate): unknown {
+  return c.entry ?? c.exclusion;
+}
+
+export type FindResult =
+  | { status: "found"; hit: Candidate }
+  | { status: "ambiguous"; names: string[] }
+  | { status: "none" };
+
+function findOnce(all: Candidate[], q: string): FindResult {
+  if (q.length < 2) return { status: "none" };
   const exact = all.find((c) => c.full === q || c.model === q);
-  if (exact) return exact;
-  const partial = all.filter(
-    (c) =>
-      c.full.includes(q) ||
-      c.model.includes(q) ||
-      (c.model.length >= 3 && q.includes(c.model)),
-  );
-  if (partial.length === 0) return null;
-  partial.sort(
-    (a, b) =>
-      Math.abs(a.full.length - q.length) - Math.abs(b.full.length - q.length),
-  );
-  return partial[0] ?? null;
+  if (exact) return { status: "found", hit: exact };
+  // The query names a catalogue mouse plus more (a colour, a shop's words):
+  // the longest catalogue model it contains is the most specific one.
+  const inside = all
+    .filter((c) => c.model.length >= 4 && q.includes(c.model))
+    .sort((a, b) => b.model.length - a.model.length);
+  if (inside.length > 0) {
+    const best = inside[0] as Candidate;
+    const tied = inside.filter(
+      (c) =>
+        c.model.length === best.model.length && identity(c) !== identity(best),
+    );
+    if (tied.length === 0) return { status: "found", hit: best };
+  }
+  // The query is the start of a word in a name ("G703", "Superlight 2"). One
+  // mouse matching is an answer; several is a question back, never a guess.
+  const prefixed = all.filter((c) => c.starts.some((w) => w.startsWith(q)));
+  const mice = new Map<unknown, Candidate>();
+  for (const c of prefixed)
+    if (!mice.has(identity(c))) mice.set(identity(c), c);
+  if (mice.size === 1) {
+    return { status: "found", hit: [...mice.values()][0] as Candidate };
+  }
+  // "Superlight 2" is the whole tail of exactly one name ("G Pro X Superlight 2"),
+  // and only the start of the others ("… Superlight 2c", "… 2 DEX").
+  const whole = new Map<unknown, Candidate>();
+  for (const c of prefixed) {
+    if (c.starts.includes(q) && !whole.has(identity(c)))
+      whole.set(identity(c), c);
+  }
+  if (whole.size === 1) {
+    return { status: "found", hit: [...whole.values()][0] as Candidate };
+  }
+  if (mice.size > 1) {
+    return {
+      status: "ambiguous",
+      names: [...mice.values()].slice(0, 5).map((c) => c.name),
+    };
+  }
+  return { status: "none" };
+}
+
+/**
+ * Which catalogue mouse a typed name means. Exact brand + model (or model)
+ * first; then the most specific catalogue model the query contains; then a
+ * match at the start of a word, but only when exactly one mouse matches.
+ * Chinese brand names and colour words are tried away when the raw text
+ * finds nothing. Never picks one of several: that is `ambiguous`.
+ */
+export function findMouse(fit: FitResponse, query: string): FindResult {
+  const all = candidatesOf(fit);
+  const raw = findOnce(all, normaliseName(query));
+  if (raw.status === "found") return raw;
+  const cleaned = findOnce(all, normaliseName(cleanQuery(query)));
+  if (cleaned.status !== "none") return cleaned;
+  return raw;
 }
 
 /** Up to `n` catalogue names sharing the most characters in order with the query. */
@@ -303,8 +394,16 @@ export function buildCheckFit(
   siteOrigin: string,
 ) {
   const scoresHidden = fit.coverage?.lengthOutOfRange === true;
-  const hit = findMouse(fit, query);
-  if (!hit) {
+  const result = findMouse(fit, query);
+  if (result.status === "ambiguous") {
+    return {
+      found: false as const,
+      query,
+      message: "這個名稱對到好幾支滑鼠，請問是哪一支？",
+      didYouMean: result.names,
+    };
+  }
+  if (result.status === "none") {
     return {
       found: false as const,
       query,
@@ -312,6 +411,7 @@ export function buildCheckFit(
       didYouMean: similarNames(fit, query),
     };
   }
+  const hit = result.hit;
   if (hit.kind === "excluded" && hit.exclusion) {
     return {
       found: true as const,

@@ -22,6 +22,8 @@ export interface PassportHandlerDeps {
   config: PassportMcpConfig | null;
   limiter: RateLimiter;
   buildDeps: (userId: string) => PassportDeps;
+  /** Records an internal failure by stage and error class only. */
+  onError?: (stage: string, error: unknown) => void;
 }
 
 function bare(status: number, headers?: HeadersInit): Response {
@@ -32,8 +34,9 @@ function bare(status: number, headers?: HeadersInit): Response {
 }
 
 /**
- * `/api/mcp/{key}`. Off, a bad key and an unlisted user all get the same 404
- * as a path that does not exist, so a probe learns nothing. Only then: POST
+ * `/api/mcp/{key}`. Off, a bad key and an unlisted user all get the same empty
+ * 404, so a probe cannot tell them apart or find a user. (The endpoint itself
+ * can be seen to exist: Next answers OPTIONS and unknown methods here.) Only then: POST
  * only (405), Origin check (403), per-user rate limit (429), then MCP.
  */
 export async function handlePassportRequest(
@@ -47,6 +50,13 @@ export async function handlePassportRequest(
   if (request.method !== "POST") return bare(405, { allow: "POST" });
   const origin = request.headers.get("origin");
   if (origin !== null && !ALLOWED_ORIGINS.has(origin)) return bare(403);
-  if (!(await deps.limiter.allow(userId))) return bare(429);
+  let allowed: boolean;
+  try {
+    allowed = await deps.limiter.allow(userId);
+  } catch (error) {
+    deps.onError?.("limiter", error);
+    return bare(503);
+  }
+  if (!allowed) return bare(429);
   return handleMcpPost(request, deps.buildDeps(userId));
 }
