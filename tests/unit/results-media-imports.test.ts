@@ -95,7 +95,7 @@ describe("the page code does not import the data files", () => {
     );
     expect(route).toContain("mouse-media.json");
     expect(route).toContain("purchase-links.json");
-    // And nowhere else in src/ outside those two places.
+    // And nowhere else in src/ outside the places listed below.
     const pattern = new RegExp(
       `${LOAD}${NOT_QUOTE}(?:mouse-media|purchase-links)\\.json${QUOTE}`,
     );
@@ -107,6 +107,8 @@ describe("the page code does not import the data files", () => {
     expect(readers).toEqual([
       "src/app/api/mice/[slug]/links/route.ts",
       "src/server/fit/core.ts",
+      // The hand-passport card's mouse photo (MCP Apps, candidate); server only.
+      "src/server/passport-mcp/present.ts",
       // The public mouse pages' photo and official link (SEO task 2026-10-28).
       "src/server/seo/catalogue.ts",
     ]);

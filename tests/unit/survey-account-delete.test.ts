@@ -273,7 +273,7 @@ describe("account Delete everything over the neon-http driver", () => {
     };
   }
 
-  it("sends the withdrawal, the copies' and the scans' deletion and the user's deletion as exactly one transaction of five DELETEs, and no DELETE outside it", async () => {
+  it("sends the withdrawal, the copies' and the scans' deletion and the user's deletion as exactly one transaction of six DELETEs (the last one the AI-assistant connections), and no DELETE outside it", async () => {
     const { createDrizzleAccountRepo } =
       await import("../../src/server/account/drizzle-repo");
     type AccountDb = NonNullable<
@@ -288,7 +288,7 @@ describe("account Delete everything over the neon-http driver", () => {
     expect(deleted).toBe(2);
     expect(client.transaction).toHaveBeenCalledTimes(1);
     const sql = transactions[0]!.map((s) => s.sql.toLowerCase());
-    expect(sql).toHaveLength(5);
+    expect(sql).toHaveLength(6);
     expect(sql[0]).toMatch(/^delete from "survey_contributions" where /);
     expect(sql[1]).toMatch(/^delete from "result_feedback" where /);
     // The anonymous copies (hand-sample-delete.ts), matched in SQL as the
@@ -297,9 +297,19 @@ describe("account Delete everything over the neon-http driver", () => {
     expect(sql[2]).toContain('delete from "hand_samples"');
     expect(sql[3]).toMatch(/^delete from "scan_sessions" where /);
     expect(sql[4]).toMatch(/^delete from "users" where /);
-    for (const statement of transactions[0]!) {
+    // The hand-passport OAuth rows (src/server/passport-mcp/oauth/user-rows.ts,
+    // candidate): verification_tokens has no foreign key to users, so they go
+    // by name, after the users row.
+    expect(sql[5]).toMatch(/^delete from "verification_tokens" where /);
+    for (const statement of transactions[0]!.slice(0, 5)) {
       expect(statement.params).toEqual(["user-1"]);
     }
+    expect(transactions[0]![5]!.params).toEqual([
+      "mcp-code",
+      "mcp-rt",
+      "mcp-rt-used",
+      "user-1",
+    ]);
     // Everything else the driver was asked for is the scan count, a SELECT.
     const outside = built.filter((s) => !transactions[0]!.includes(s));
     expect(outside).toHaveLength(1);
