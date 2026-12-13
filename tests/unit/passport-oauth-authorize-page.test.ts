@@ -2,6 +2,7 @@
  * `/oauth/authorize` (spec 3.3, decisions 2026-12-13, red-team 1, 6, 7;
  * candidate, 未拍板): the pure page model and the rendered views.
  */
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -358,5 +359,17 @@ describe("the views", () => {
     expect(html).toContain("<h1");
     expect(html).not.toContain("<form");
     expect(html).not.toContain("oauth-back");
+  });
+});
+
+describe("the page is full-bleed", () => {
+  // globals.css gives every <main> max-width 44rem and an 18vh top margin,
+  // which left a black band above the page and cut the glow off at its sides
+  // (Kirby's rehearsal, 2026-12-14).
+  it(".oauth undoes the global <main> width and margin", () => {
+    const css = readFileSync("src/app/oauth/authorize/oauth.css", "utf8");
+    const rule = /\.oauth \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/max-width:\s*none;/);
+    expect(rule).toMatch(/(^|\s)margin:\s*0;/);
   });
 });
