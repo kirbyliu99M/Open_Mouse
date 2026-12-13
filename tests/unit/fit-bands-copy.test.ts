@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { REASON_CODES } from "../../src/lib/contracts/fit";
 import { FIT_BANDS } from "../../src/lib/contracts/fit-bands";
 import { en, zhTW, type FitBandCopy } from "../../src/lib/copy/fit-bands";
+import { CAVEAT_CODES, CAVEAT_LEVELS } from "../../src/lib/results/caveats";
 import { findMedicalClaimTerm } from "../../src/server/analysis/medicalClaims";
 import { findUnknownNumeral } from "../../src/server/analysis/numerals";
 
@@ -24,6 +25,17 @@ function allStrings(copy: FitBandCopy): [string, string][] {
     ...REASON_CODES.map((code): [string, string] => [
       `impact.${code}`,
       copy.impact[code],
+    ]),
+    // 2026-12-14 (caveats, candidate): the mild sentences, the no-caveat
+    // `good` meaning and the two level labels.
+    ...CAVEAT_CODES.map((code): [string, string] => [
+      `impactMild.${code}`,
+      copy.impactMild[code],
+    ]),
+    ["goodMeaningNoCaveat", copy.goodMeaningNoCaveat],
+    ...CAVEAT_LEVELS.map((level): [string, string] => [
+      `caveatLabel.${level}`,
+      copy.caveatLabel[level],
     ]),
     ["provisional", copy.provisional],
   ];
@@ -65,23 +77,61 @@ describe("fit-band copy — keys", () => {
     }
   });
 
-  it("has exactly one provisional caveat per language", () => {
-    expect(Object.keys(zhTW).sort()).toEqual([
+  it("has exactly one provisional caveat per language, and the caveat keys", () => {
+    const keys = [
       "bands",
+      "caveatLabel",
+      "goodMeaningNoCaveat",
       "impact",
+      "impactMild",
       "provisional",
-    ]);
-    expect(Object.keys(en).sort()).toEqual(["bands", "impact", "provisional"]);
+    ];
+    expect(Object.keys(zhTW).sort()).toEqual(keys);
+    expect(Object.keys(en).sort()).toEqual(keys);
+  });
+
+  it("has a mild sentence for exactly the caveat codes, in both languages", () => {
+    for (const [name, copy] of LANGUAGES) {
+      expect(Object.keys(copy.impactMild).sort(), name).toEqual(
+        [...CAVEAT_CODES].sort(),
+      );
+      expect(Object.keys(copy.caveatLabel).sort(), name).toEqual(
+        [...CAVEAT_LEVELS].sort(),
+      );
+    }
+  });
+
+  it("gives `good` with no caveat its own sentence, unlike every band meaning", () => {
+    for (const [name, copy] of LANGUAGES) {
+      for (const band of FIT_BANDS) {
+        expect(copy.goodMeaningNoCaveat, `${name} ${band}`).not.toBe(
+          copy.bands[band].meaning,
+        );
+      }
+    }
+  });
+
+  it("keeps count words out of the fair and poor meanings (Kirby 2026-12-14)", () => {
+    for (const band of ["fair", "poor"] as const) {
+      expect(zhTW.bands[band].meaning).not.toMatch(/幾|多處/);
+      expect(en.bands[band].meaning).not.toMatch(/\b(?:Several|Many)\b/);
+    }
   });
 });
 
 describe.each(LANGUAGES)("fit-band copy — %s", (_name, copy) => {
   const strings = allStrings(copy);
 
-  it("counts every string it should (4 bands x 2, 23 codes, 1 caveat)", () => {
+  it("counts every string it should (4 bands x 2, 23 codes, 11 mild, 1 no-caveat meaning, 2 labels, 1 caveat)", () => {
     expect(strings).toHaveLength(
-      FIT_BANDS.length * 2 + REASON_CODES.length + 1,
+      FIT_BANDS.length * 2 +
+        REASON_CODES.length +
+        CAVEAT_CODES.length +
+        1 +
+        CAVEAT_LEVELS.length +
+        1,
     );
+    expect(strings).toHaveLength(46);
     expect(REASON_CODES).toHaveLength(23);
   });
 

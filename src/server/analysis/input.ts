@@ -15,6 +15,14 @@ import type {
 import { en, zhTW, type FitBandCopy } from "../../lib/copy/fit-bands";
 import type { Locale } from "../../lib/contracts/locale";
 import { bandOf } from "../../lib/fit/bands";
+import {
+  bandMeaning,
+  caveatLevelOf,
+  caveatSentence,
+  isCaveatCode,
+  shownCaveats,
+  type CaveatLevel,
+} from "../../lib/results/caveats";
 import { ENGINE_IS_PROVISIONAL } from "../fit/coefficients";
 import type {
   FitEntry,
@@ -39,10 +47,18 @@ export interface AnalysisInputSubscore {
   reasonCode: ReasonCode;
   /**
    * What the reason means for how the mouse feels in use, from the fit-band
-   * copy (candidate wording, 未拍板). English, because the prompt is English;
-   * carries no digit, so it adds no numeral to what the model may repeat.
+   * copy (candidate wording, 未拍板), in the prose's language; carries no
+   * digit, so it adds no numeral to what the model may repeat. For a mild
+   * caveat it is the softer `impactMild` sentence.
    */
   impact: string;
+  /**
+   * Present only on a sub-score whose code is a caveat
+   * (`src/lib/results/caveats.ts`): `strong` = clearly off; `mild` = a small
+   * deviation, whose `impact` is then the softer `impactMild` sentence. A
+   * word, not a number: sent in both modes. 2026-12-14, candidate (未拍板).
+   */
+  caveat?: CaveatLevel;
   /**
    * The reason's numbers (mm, g, ratios), rounded. Absent in the unscored mode:
    * the params sit on the true target, which may be far outside the catalogue,
@@ -64,8 +80,18 @@ export interface AnalysisInputEntry {
   total?: number;
   /** The band `total` falls in (`../../lib/fit/bands`; thresholds are candidates). Absent when unscored. */
   band?: FitBand;
-  /** What that band means for using the mouse. English, no digit. Absent when unscored. */
+  /**
+   * What that band means for using the mouse, no digit. Absent when unscored,
+   * and when the band is fair or poor with no caveat to show (`bandMeaning` in
+   * `src/lib/results/caveats.ts`: a sentence never claims unseen mismatches).
+   */
   bandMeaning?: string;
+  /**
+   * The sub-scores of the caveats every surface shows, in the shared order
+   * (`shownCaveats`), at most `CAVEAT_MAX`: the fallback's tradeoffs.
+   * 2026-12-14, candidate (未拍板).
+   */
+  caveatOrder: Subscore[];
   confidencePercent: number;
   /**
    * Decided on the raw 0..1 confidence with the results UI's own threshold,
@@ -185,17 +211,32 @@ function toInputEntry(
 ): AnalysisInputEntry {
   const bandCopy = copyFor(locale);
   const subscores = Object.fromEntries(
-    Object.entries(entry.subscores).map(([key, sub]) => [
-      key,
-      {
-        ...(scored ? { score: sub.score, band: bandOf(sub.score) } : {}),
-        reasonCode: sub.reason.code,
-        impact: bandCopy.impact[sub.reason.code],
-        ...(scored ? { params: roundedParams(sub.reason.params) } : {}),
-      } satisfies AnalysisInputSubscore,
-    ]),
+    Object.entries(entry.subscores).map(([key, sub]) => {
+      const code = sub.reason.code;
+      // The shared caveat grade (caveats.ts), read off the displayed score.
+      const level =
+        sub.score !== null && isCaveatCode(code)
+          ? caveatLevelOf(sub.score)
+          : null;
+      return [
+        key,
+        {
+          ...(scored ? { score: sub.score, band: bandOf(sub.score) } : {}),
+          reasonCode: code,
+          impact:
+            level && isCaveatCode(code)
+              ? caveatSentence({ code, level }, bandCopy)
+              : bandCopy.impact[code],
+          ...(level ? { caveat: level } : {}),
+          ...(scored ? { params: roundedParams(sub.reason.params) } : {}),
+        } satisfies AnalysisInputSubscore,
+      ];
+    }),
   ) as Record<Subscore, AnalysisInputSubscore>;
+  const shown = shownCaveats(entry);
   const band = scored ? bandOfTotal(entry.total) : null;
+  const meaning =
+    band === null ? null : bandMeaning(band, shown.length, bandCopy);
   return {
     rank: entry.rank,
     slug: entry.mouse.slug,
@@ -210,8 +251,9 @@ function toInputEntry(
       : {
           total: entry.total,
           band,
-          bandMeaning: bandCopy.bands[band].meaning,
+          ...(meaning === null ? {} : { bandMeaning: meaning }),
         }),
+    caveatOrder: shown.map((c) => c.subscore),
     confidencePercent: Math.round(entry.confidence * 100),
     lowConfidence: isLowConfidence(entry.confidence),
     subscores,

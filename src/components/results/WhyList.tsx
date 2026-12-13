@@ -2,14 +2,24 @@ import type { FitEntry } from "@/lib/contracts/fit";
 import { en as enBands, zhTW as zhBands } from "@/lib/copy/fit-bands";
 import { RESULTS_PAGE_COPY } from "@/lib/copy/results-page";
 import type { Locale } from "@/lib/contracts/locale";
-import { topReasons } from "./topReasons";
+import {
+  CAVEAT_LEVELS,
+  caveatSentence,
+  shownCaveats,
+  strengthsOf,
+} from "@/lib/results/caveats";
 
 const BAND_COPY = { "zh-TW": zhBands, en: enBands } as const;
 
+/** Reasons under 「為什麼是這支」; the connector shows the first two of the same list. */
+export const WHY_MAX = 3;
+
 /**
- * "Why this mouse": the three strongest sub-scores of an entry, one line each,
- * using the reason sentences in `fit-bands.ts`. Deterministic: it never calls
- * the written analysis, so it is the same on every page. No numbers of its own.
+ * "Why this mouse": the strongest POSITIVE sub-scores of an entry (at most
+ * `WHY_MAX`), one line each, using the reason sentences in `fit-bands.ts`.
+ * A caveat never appears here: it goes to `CaveatList` (the shared rule in
+ * `src/lib/results/caveats.ts`, 2026-12-14). Deterministic: it never calls the
+ * written analysis, so it is the same on every page. No numbers of its own.
  */
 export function WhyList({
   entry,
@@ -18,7 +28,7 @@ export function WhyList({
   entry: FitEntry;
   language: Locale;
 }) {
-  const reasons = topReasons(entry, 3);
+  const reasons = strengthsOf(entry).slice(0, WHY_MAX);
   if (reasons.length === 0) return null;
   const copy = RESULTS_PAGE_COPY[language];
   return (
@@ -39,5 +49,61 @@ export function WhyList({
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * 「要注意」 then 「小提醒」: the caveats of the shared rule
+ * (`src/lib/results/caveats.ts`), the same list and sentences as the
+ * connector's watchOut. Reuses the why list's styles; no new visual language.
+ * 2026-12-14, candidate (未拍板).
+ */
+export function CaveatList({
+  entry,
+  language,
+}: {
+  entry: FitEntry;
+  language: Locale;
+}) {
+  const caveats = shownCaveats(entry);
+  if (caveats.length === 0) return null;
+  const copy = RESULTS_PAGE_COPY[language];
+  const bands = BAND_COPY[language];
+  return (
+    <>
+      {CAVEAT_LEVELS.map((level) => {
+        const items = caveats.filter((c) => c.level === level);
+        if (items.length === 0) return null;
+        const id = `results-caveat-heading-${level}`;
+        return (
+          <section
+            key={level}
+            className="results-caveats"
+            data-level={level}
+            aria-labelledby={id}
+          >
+            <h2 id={id} className="results-caveat-heading">
+              {bands.caveatLabel[level]}
+            </h2>
+            <ul className="results-caveat-list">
+              {items.map((c) => (
+                <li
+                  key={c.subscore}
+                  data-subscore={c.subscore}
+                  data-level={c.level}
+                >
+                  <span className="results-why-label">
+                    {copy.subscoreShort[c.subscore]}
+                  </span>
+                  <span className="results-why-text">
+                    {caveatSentence(c, bands)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </>
   );
 }

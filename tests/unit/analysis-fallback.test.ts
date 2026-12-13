@@ -68,8 +68,10 @@ describe("buildFallbackOutput", () => {
   it("uses an excluded mouse and its reason in whatToAvoid, not the top pick's tradeoff", async () => {
     const input = inputWith();
     const output = buildFallbackOutput(input);
+    // The fixture's front flare scores 70: a mild caveat, its softer
+    // sentence (src/lib/results/caveats.ts, 2026-12-14).
     expect(output.tradeoffs).toContain(
-      "The front shape may crowd your fingers.",
+      "The front narrows slightly, so your fingers may sit a little closer; usually makes little difference.",
     );
     expect(output.whatToAvoid).toEqual([
       "Logitech Lift Vertical: vertical shape, excluded from this comparison.",
@@ -165,8 +167,9 @@ describe("buildFallbackOutput", () => {
       );
 
     const missing = withThumb("thumb_rest_missing");
+    // 75 is the only score a missing thumb rest can have: a mild caveat.
     expect(buildFallbackOutput(missing).tradeoffs).toEqual([
-      "Your grip would rest the thumb on a thumb rest, and this mouse has none.",
+      "No thumb rest, so your thumb has less to lean on; usually makes little difference.",
     ]);
     await expectAcceptedByModelChecks(missing);
 

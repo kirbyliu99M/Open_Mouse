@@ -43,6 +43,10 @@ import type { AnalysisOutput } from "./schema";
  * `./analyse`, `buildAnalysisInput` in `./input`), so a cached answer
  * written under the old prompt is a miss rather than served again.
  *
+ * Bumped to 11 (caveats 2026-12-14): sub-scores carry a strong/mild caveat,
+ * mild ones a softer impact; fair/poor meanings lost their count word; new
+ * tradeoffs rule. Earlier prose is not served again.
+ *
  * Bumped to 4 for the no-medical-claims prompt and validation rule, so older
  * cached model prose cannot be served under the new policy.
  *
@@ -78,7 +82,7 @@ import type { AnalysisOutput } from "./schema";
  * sub-score's band and impact sentence, in place of the old reason text. Prose
  * written for the old prompt must not be served for the new one.
  */
-export const ANALYSIS_PROMPT_VERSION = 10;
+export const ANALYSIS_PROMPT_VERSION = 11;
 
 /**
  * Recursively sorts every plain object's own keys so `JSON.stringify`'s

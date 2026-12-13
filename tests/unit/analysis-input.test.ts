@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { computeCacheKey } from "../../src/server/analysis/cache";
 import { buildAnalysisInput } from "../../src/server/analysis/input";
 import { collectNumbers } from "../../src/server/analysis/numerals";
-import { makeFit, makeMeasurements } from "./analysis-fixtures";
+import type { FitEntry, ReasonCode } from "../../src/lib/contracts/fit";
+import { en } from "../../src/lib/copy/fit-bands";
+import { CAVEAT_MAX, shownCaveats } from "../../src/lib/results/caveats";
+import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
 
 describe("buildAnalysisInput", () => {
   it("replaces the engine version with a provisional flag and keeps grip style, exclusions and already-rounded targets", () => {
@@ -220,5 +223,111 @@ describe("buildAnalysisInput — fit-v1 grip weights", () => {
   it("leaves the fit response itself unchanged", () => {
     buildAnalysisInput(fit, makeMeasurements(), "en");
     expect(fit.gripStyle.weights).toEqual(raw);
+  });
+});
+
+describe("buildAnalysisInput — the shared caveat rule (caveats.ts, 2026-12-14)", () => {
+  const at = (score: number | null, code: ReasonCode, weight = 0.2) => ({
+    score,
+    weight,
+    reason: { code, params: {} },
+  });
+  const fitOf = (entry: FitEntry) => makeFit({ results: [entry] });
+
+  it("grades a caveat sub-score and gives it the matching sentence; a positive one has no caveat key", () => {
+    const base = makeEntry();
+    const entry = makeEntry({
+      subscores: {
+        ...base.subscores,
+        length: at(40, "length_long", 0.3),
+        gripWidth: at(80, "width_narrow", 0.25),
+      },
+    });
+    const top = buildAnalysisInput(fitOf(entry), makeMeasurements(), "en")
+      .topPicks[0]!;
+    expect(top.subscores.length.caveat).toBe("strong");
+    expect(top.subscores.length.impact).toBe(en.impact.length_long);
+    expect(top.subscores.gripWidth.caveat).toBe("mild");
+    expect(top.subscores.gripWidth.impact).toBe(en.impactMild.width_narrow);
+    expect(top.subscores.weight).not.toHaveProperty("caveat");
+    expect(top.subscores.weight.impact).toBe(en.impact.weight_in_range);
+  });
+
+  it("lists the shown caveats in the shared order, at most three", () => {
+    const entry = makeEntry({
+      subscores: {
+        length: at(40, "length_long", 0.3),
+        gripWidth: at(30, "width_narrow", 0.25),
+        heightHump: at(60, "height_high", 0.2),
+        frontFlare: at(60, "flare_crowds_fingers", 0.1),
+        thumb: at(75, "thumb_rest_missing", 0.1),
+        weight: at(null, "no_preference", 0.05),
+      },
+    });
+    const top = buildAnalysisInput(fitOf(entry), makeMeasurements(), "en")
+      .topPicks[0]!;
+    expect(top.caveatOrder).toEqual(shownCaveats(entry).map((c) => c.subscore));
+    // Deficits: length 18, grip width 17.5, height 8, flare 4; thumb is mild.
+    expect(top.caveatOrder).toEqual(["length", "gripWidth", "heightHump"]);
+    expect(top.caveatOrder.length).toBeLessThanOrEqual(CAVEAT_MAX);
+  });
+
+  const noCaveat = (total: number) => {
+    const base = makeEntry();
+    return makeEntry({
+      total,
+      subscores: {
+        ...base.subscores,
+        frontFlare: at(80, "flare_neutral", 0.1),
+      },
+    });
+  };
+
+  it("gives a good entry with no caveat the no-caveat meaning", () => {
+    const top = buildAnalysisInput(
+      fitOf(noCaveat(75)),
+      makeMeasurements(),
+      "en",
+    ).topPicks[0]!;
+    expect(top.caveatOrder).toEqual([]);
+    expect(top.bandMeaning).toBe(en.goodMeaningNoCaveat);
+  });
+
+  it("sends no band meaning for a fair entry with no caveat", () => {
+    const top = buildAnalysisInput(
+      fitOf(noCaveat(60)),
+      makeMeasurements(),
+      "en",
+    ).topPicks[0]!;
+    expect(top.band).toBe("fair");
+    expect(top).not.toHaveProperty("bandMeaning");
+  });
+
+  it("keeps the caveat word in the unscored mode, and still no score, band or params", () => {
+    const base = makeEntry();
+    const entry = makeEntry({
+      subscores: { ...base.subscores, length: at(40, "length_long", 0.3) },
+    });
+    const input = buildAnalysisInput(
+      makeFit({
+        results: [entry],
+        engineVersion: "fit-v3.0-candidate.0",
+        coverage: {
+          lengthOutOfRange: true,
+          direction: "above",
+          usedGripLengthTargetMm: 150.2,
+          catalogueLengthRangeMm: [70.4, 138.4],
+        },
+      }),
+      makeMeasurements(),
+      "en",
+    );
+    expect(input.scoreMode).toBe("unscored");
+    const sub = input.topPicks[0]!.subscores.length;
+    expect(sub.caveat).toBe("strong");
+    expect(sub).not.toHaveProperty("score");
+    expect(sub).not.toHaveProperty("band");
+    expect(sub).not.toHaveProperty("params");
+    expect(input.topPicks[0]!.caveatOrder).toEqual(["length", "frontFlare"]);
   });
 });

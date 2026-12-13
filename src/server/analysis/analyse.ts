@@ -18,7 +18,7 @@ import { findMedicalClaimTerm } from "./medicalClaims";
 import { mentionsProvisional } from "./provisional";
 import { findUnscoredGradeTerm } from "./unscored-check";
 import { ANALYSIS_MODEL_TIMEOUT_MS } from "./model-config";
-import { NEGATIVE_REASON_CODES, POSITIVE_REASON_CODES } from "./reasonText";
+import { POSITIVE_REASON_CODES } from "./reasonText";
 
 /** `analyse()`'s result: the prose plus who actually wrote it. */
 export interface AnalyseResult {
@@ -259,6 +259,7 @@ function promptData(input: AnalysisInput, locale: Locale) {
             score: sub.score,
             band: sub.band,
             impact: sub.impact,
+            ...(sub.caveat ? { caveat: sub.caveat } : {}),
             params: sub.params,
           },
         ]),
@@ -288,8 +289,8 @@ export function buildPrompt(input: AnalysisInput): string {
       : '- "headline": one short sentence on how the top pick will feel overall, starting from its band meaning.',
     '- "whyTopPick": one or two short sentences on the one or two things that matter most for this hand and this mouse, taken from the sub-scores with the most to say, and what to expect when using it.',
     unscored
-      ? '- "tradeoffs" (up to three): what may take getting used to, taken from the sub-score impact sentences that describe a mismatch.'
-      : '- "tradeoffs" (up to three): what may take getting used to, taken from the sub-scores in a lower band.',
+      ? '- "tradeoffs" (up to three): what may take getting used to, taken from the sub-score impact sentences that carry a "caveat", "strong" ones first. A "mild" caveat is a small note: keep its softer wording and never present it as a problem.'
+      : '- "tradeoffs" (up to three): what may take getting used to, taken from the sub-scores that carry a "caveat", "strong" ones first. A "mild" caveat is a small note: keep its softer wording and never present it as a problem.',
     '- "whatToAvoid" (up to two): what to look for in another mouse, or an excluded mouse and why it was left out. Name a mouse only if it is in the data.',
     '- "caveats": include one short line saying this is an estimate from the hand measurements, using the "estimateNote" wording as written or close to it.',
     '- Keep every line short. Describe use experience only (reach, grip, where the palm and fingers rest, how a long session may feel), with "may" and "tends to". Never state a certainty.',
@@ -348,8 +349,8 @@ function buildPromptZhTw(input: AnalysisInput): string {
       : '- "headline"：一句簡短的話，從整體等級的 meaning 出發，說明排名第一的滑鼠整體用起來的感覺。',
     '- "whyTopPick"：一到兩句簡短的話，從最值得一提的子分數，說明對你的手和這支滑鼠最重要的一兩件事，以及使用時可以預期什麼。',
     unscored
-      ? '- "tradeoffs"（最多三項）：可能需要適應的地方，取自描述不吻合之處的子分數 impact。'
-      : '- "tradeoffs"（最多三項）：可能需要適應的地方，取自等級較低的子分數。',
+      ? '- "tradeoffs"（最多三項）：可能需要適應的地方，取自帶有「caveat」的子分數 impact，「strong」優先。「mild」只是小提醒：保留它較輕的說法，不要寫成問題。'
+      : '- "tradeoffs"（最多三項）：可能需要適應的地方，取自帶有「caveat」的子分數，「strong」優先。「mild」只是小提醒：保留它較輕的說法，不要寫成問題。',
     '- "whatToAvoid"（最多兩項）：挑選其他滑鼠時要留意什麼，或說明某支被排除的滑鼠為何被排除。只能提到資料中出現的滑鼠。',
     '- "caveats"：包含一句簡短的話，說明這是依手部尺寸做的估算，用資料中「estimateNote」的說法，或相近的說法。',
     "- 每一句都要簡短。只描述使用感受（搆得到的距離、握法、手掌與手指放哪裡、長時間使用可能的感覺），用「可能」「容易」「往往」這類語氣，絕不用肯定、斷定的說法。",
@@ -581,7 +582,9 @@ export function buildFallbackOutput(input: AnalysisInput): AnalysisOutput {
     };
   }
   const positives = describeReasons(top, POSITIVE_REASON_CODES, 2);
-  const tradeoffs = describeReasons(top, NEGATIVE_REASON_CODES, 3);
+  // The shared caveat rule (src/lib/results/caveats.ts): the same caveats, in
+  // the same order and wording, as the results page and the connector.
+  const tradeoffs = top.caveatOrder.map((k) => top.subscores[k].impact);
   if (input.scoreMode === "unscored") {
     return unscoredFallback(input, top, positives, tradeoffs, "en");
   }
@@ -594,7 +597,13 @@ export function buildFallbackOutput(input: AnalysisInput): AnalysisOutput {
     top.band === "poor"
       ? `None of these fits your hand well. The closest is ${top.brand} ${top.model}.`
       : `${top.brand} ${top.model} is the top match for your hand.`;
-  const whyTopPick = [top.bandMeaning, ...positives].join(" ");
+  // `bandMeaning` is absent for fair / poor with no caveat to show (caveats.ts).
+  const parts = [top.bandMeaning, ...positives].filter((s): s is string =>
+    Boolean(s),
+  );
+  const whyTopPick = parts.length
+    ? parts.join(" ")
+    : UNSCORED_TEXT.en.noReasons;
   const whatToAvoid = input.excluded
     .map(
       ({ brand, model, reason }) =>
@@ -627,7 +636,9 @@ function buildFallbackOutputZhTw(input: AnalysisInput): AnalysisOutput {
     };
   }
   const positives = describeReasons(top, POSITIVE_REASON_CODES, 2);
-  const tradeoffs = describeReasons(top, NEGATIVE_REASON_CODES, 3);
+  // The shared caveat rule (src/lib/results/caveats.ts): the same caveats, in
+  // the same order and wording, as the results page and the connector.
+  const tradeoffs = top.caveatOrder.map((k) => top.subscores[k].impact);
   if (input.scoreMode === "unscored") {
     return unscoredFallback(input, top, positives, tradeoffs, "zh-TW");
   }
@@ -635,7 +646,12 @@ function buildFallbackOutputZhTw(input: AnalysisInput): AnalysisOutput {
     top.band === "poor"
       ? `這幾款都不太適合你的手，最接近的是 ${top.brand} ${top.model}。`
       : `${top.brand} ${top.model} 是最符合你手型的一款。`;
-  const whyTopPick = [top.bandMeaning, ...positives].join("");
+  const parts = [top.bandMeaning, ...positives].filter((s): s is string =>
+    Boolean(s),
+  );
+  const whyTopPick = parts.length
+    ? parts.join("")
+    : UNSCORED_TEXT["zh-TW"].noReasons;
   const whatToAvoid = input.excluded
     .map(
       ({ brand, model, reason }) =>

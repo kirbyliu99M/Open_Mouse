@@ -11,6 +11,8 @@ import { FIXTURES } from "../../src/components/results/fixtures";
 import type { AnalysisState } from "../../src/components/results/analysisState";
 import type { FitResponse } from "../../src/lib/contracts/fit";
 import type { Locale } from "../../src/lib/contracts/locale";
+import { zhTW as zhBands } from "../../src/lib/copy/fit-bands";
+import { CAVEAT_CODES } from "../../src/lib/results/caveats";
 
 const many = FIXTURES["many-results"];
 
@@ -43,6 +45,7 @@ describe("the results page layout", () => {
       "results-hero-photo",
       "results-score-model",
       "results-why-list",
+      "results-caveat-list",
       "results-details",
       "results-others-grid",
       "results-otherMice",
@@ -75,7 +78,13 @@ describe("the results page layout", () => {
       (sub) => sub.score !== null,
     );
     expect(rated).toHaveLength(2);
-    expect(render(low).match(/data-subscore="/g)).toHaveLength(2);
+    const html = render(low);
+    expect(html.match(/data-subscore="/g)).toHaveLength(2);
+    // The thumb rest is a reason in the mouse's favour; the length (70,
+    // length_long) is a small note under 小提醒 (caveats.ts, 2026-12-14).
+    const why = html.slice(at(html, "results-why-list"));
+    expect(why.indexOf('data-subscore="thumb"')).toBeGreaterThan(0);
+    expect(html).toMatch(/<li data-subscore="length" data-level="mild">/);
   });
 
   it("draws the glow as an empty decorative element, not a pseudo element", () => {
@@ -191,9 +200,33 @@ describe("the results page layout", () => {
     expect(render(many, { language: "en" })).toContain("A very good fit");
   });
 
-  it("gives the three reason lines from the sub-scores, never more", () => {
+  it("gives the three reason lines from the sub-scores, never more, and the caveats apart", () => {
     const html = render(many);
-    expect(html.match(/data-subscore="/g)).toHaveLength(3);
+    const whyList = html.slice(
+      at(html, '<ul class="results-why-list"'),
+      at(html, "results-caveat-heading"),
+    );
+    expect(whyList.match(/data-subscore="/g)).toHaveLength(3);
+    // #1's length is 88 with length_long: a small note, not a "why".
+    expect(html).toContain(
+      '<h2 id="results-caveat-heading-mild" class="results-caveat-heading">小提醒</h2>',
+    );
+    expect(html).not.toContain("results-caveat-heading-strong");
+    expect(html.match(/<li[^>]*data-level="mild"/g)).toHaveLength(1);
+    expect(html).toContain(zhBands.impactMild.length_long);
+  });
+
+  it("never shows a caveat sentence under 為什麼是這支 (caveats.ts, 2026-12-14)", () => {
+    for (const fixture of Object.values(FIXTURES)) {
+      const html = render(fixture);
+      const start = html.indexOf('<ul class="results-why-list"');
+      if (start < 0) continue;
+      const whyList = html.slice(start, html.indexOf("</ul>", start));
+      for (const code of CAVEAT_CODES) {
+        expect(whyList).not.toContain(zhBands.impact[code]);
+        expect(whyList).not.toContain(zhBands.impactMild[code]);
+      }
+    }
   });
 
   it("lists the other four of the top five, linking to their pages", () => {

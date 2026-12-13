@@ -76,6 +76,9 @@ describe("zh-TW hump term", () => {
     const impact = zh("fit-bands").impact as Record<string, string>;
     for (const key of ["hump_matches_grip", "hump_mismatch_grip", "height_low"])
       expect(impact[key], key).toContain(TERM);
+    // The mild hump caveat (2026-12-14, candidate) too.
+    const mild = zh("fit-bands").impactMild as Record<string, string>;
+    expect(mild.hump_mismatch_grip).toContain(TERM);
   });
 
   it("results-screens: the height-and-hump label names the 駝峰", () => {

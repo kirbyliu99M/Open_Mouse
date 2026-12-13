@@ -1154,7 +1154,8 @@
   background: currentColor;
 }
 
-.results-why-heading {
+.results-why-heading,
+.results-caveat-heading {
   margin: 0 0 0.75rem;
   font-size: 0.875rem;
   font-weight: 400;
@@ -1162,7 +1163,8 @@
   line-height: 1.4;
   color: var(--text-secondary);
 }
-.results-why-list {
+.results-why-list,
+.results-caveat-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1170,7 +1172,8 @@
   flex-direction: column;
   gap: 0.75rem;
 }
-.results-why-list li {
+.results-why-list li,
+.results-caveat-list li {
   display: flex;
   gap: 1rem;
 }
@@ -1179,7 +1182,8 @@
   font-weight: 700;
   color: var(--text-primary);
 }
-.results-why-list[lang] .results-why-label {
+.results-why-list[lang] .results-why-label,
+.results-caveat-list[lang] .results-why-label {
   flex-basis: 3.25em;
 }
 .results-why-text {
@@ -1288,12 +1292,15 @@
     margin-left: 0;
     text-align: left;
   }
-  .results-why-list li {
+  .results-why-list li,
+  .results-caveat-list li {
     flex-direction: column;
     gap: 0.25rem;
   }
   .results-why-list .results-why-label,
-  .results-why-list[lang] .results-why-label {
+  .results-why-list[lang] .results-why-label,
+  .results-caveat-list .results-why-label,
+  .results-caveat-list[lang] .results-why-label {
     flex: none;
   }
 }
@@ -1596,6 +1603,7 @@
 }
 .results-hand-sentence:lang(zh-TW),
 .results-why-list:lang(zh-TW) li,
+.results-caveat-list:lang(zh-TW) li,
 .results-others-caption:lang(zh-TW),
 .results-disclosure-hint:lang(zh-TW),
 :lang(zh-TW) > .results-disclosure-hint,

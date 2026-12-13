@@ -2,10 +2,12 @@
  * Words for the fit bands: what a band means for USING the mouse, and what each
  * reason code means for how it feels in the hand. zh-TW and English, same keys.
  *
- * Data only. Nothing shows this on a page yet: the Gemini prompt reads `en`
- * (the prompt is English, see `src/server/analysis/input.ts`) and a later
- * results-page badge will read both. Every string here is a CANDIDATE (未拍板)
- * until Kirby has read it.
+ * Data only. The written analysis reads it (`src/server/analysis/input.ts`,
+ * in the prose's language), and since 2026-12-14 the connector
+ * (`src/server/passport-mcp/present.ts`) and the results page (`WhyList`,
+ * `CaveatList`) show the impact sentences and the caveat labels, picked by the
+ * one shared rule in `src/lib/results/caveats.ts`. Every string here is a
+ * CANDIDATE (未拍板) until Kirby has read it.
  *
  * Rules the tests pin for every string:
  * - no digit and no number word (a model that echoes a sentence must not trip
@@ -22,12 +24,25 @@
  */
 import type { FitBand } from "../contracts/fit-bands";
 import type { ReasonCode } from "../contracts/fit";
+import type { CaveatCode, CaveatLevel } from "../results/caveats";
 
 export interface FitBandCopy {
   /** Per band: a short name and one sentence on what it means for use. */
   bands: Record<FitBand, { label: string; meaning: string }>;
   /** Per reason code: one sentence on what it means for how the mouse feels. */
   impact: Record<ReasonCode, string>;
+  /**
+   * Per caveat code: the softer sentence for a MILD caveat (`src/lib/results/caveats.ts`).
+   * Never asserts a problem. 2026-12-14, candidate (未拍板).
+   */
+  impactMild: Record<CaveatCode, string>;
+  /**
+   * The `good` meaning when the mouse has no caveat to show, so the sentence
+   * never points at things the reader cannot see. 2026-12-14, candidate (未拍板).
+   */
+  goodMeaningNoCaveat: string;
+  /** Labels of the two caveat levels: results-page headings, connector card tags. 2026-12-14, candidate (未拍板). */
+  caveatLabel: Record<CaveatLevel, string>;
   /** One caveat that goes with any band: it is an estimate, still being tuned. */
   provisional: string;
 }
@@ -44,11 +59,14 @@ export const zhTW: FitBandCopy = {
     },
     fair: {
       label: "勉強可用",
-      meaning: "有幾處不太吻合，長時間使用可能比較吃力。",
+      // 2026-12-14 (Kirby item 2c), candidate (未拍板): no count word, so it
+      // holds for one caveat or several.
+      meaning: "有些地方不太吻合，長時間使用可能比較吃力。",
     },
     poor: {
       label: "不太適合",
-      meaning: "多處不吻合，建議先看看其他款式。",
+      // 2026-12-14 (Kirby item 2c), candidate (未拍板).
+      meaning: "不少地方不吻合，建議先看看其他款式。",
     },
   },
   impact: {
@@ -76,6 +94,26 @@ export const zhTW: FitBandCopy = {
     descriptor_unknown: "這支滑鼠這部分的形狀還沒評過，先當作中性計算。",
     no_preference: "你沒有設定重量偏好。",
   },
+  // 2026-12-14, candidate (未拍板): the mild caveats (`caveats.ts`). The
+  // flare and weight ones are not reached at the current cut or not used in
+  // production; they exist so the cut can move without missing copy.
+  impactMild: {
+    length_short: "長度比理想略短一點，大多不影響。",
+    length_long: "長度比理想略長一點，大多不影響。",
+    width_narrow: "握寬比理想略窄一點，大多不影響。",
+    width_wide: "握寬比理想略寬一點，大多不影響。",
+    height_low: "高度比理想略低一點，大多不影響。",
+    height_high: "高度比理想略高一點，大多不影響。",
+    hump_mismatch_grip: "駝峰位置和你的握法略有出入，大多不影響。",
+    flare_crowds_fingers: "前端略為內收，手指可能稍擠，大多不影響。",
+    thumb_rest_missing: "這支沒有拇指托板，拇指少了靠的地方，大多不影響。",
+    weight_heavier: "比你選的重量範圍略重一點，大多不影響。",
+    weight_lighter: "比你選的重量範圍略輕一點，大多不影響。",
+  },
+  // 2026-12-14, candidate (未拍板).
+  goodMeaningNoCaveat: "大致吻合。",
+  // 2026-12-14, candidate (未拍板).
+  caveatLabel: { strong: "要注意", mild: "小提醒" },
   provisional: "依你的手部尺寸估算，計算方式仍在調整，僅供參考。",
 };
 
@@ -92,12 +130,14 @@ export const en: FitBandCopy = {
     },
     fair: {
       label: "A fair fit",
+      // 2026-12-14, candidate (未拍板): no count word.
       meaning:
-        "Several things do not line up, so long sessions may feel more tiring.",
+        "Some things do not line up, so long sessions may feel more tiring.",
     },
     poor: {
       label: "A poor fit",
-      meaning: "Many things do not line up; look at other mice first.",
+      // 2026-12-14, candidate (未拍板).
+      meaning: "Quite a few things do not line up; look at other mice first.",
     },
   },
   impact: {
@@ -140,6 +180,31 @@ export const en: FitBandCopy = {
       "This part of this mouse has not been rated yet, so it counts as neutral.",
     no_preference: "You did not set a weight preference.",
   },
+  // 2026-12-14, candidate (未拍板): the mild caveats (`caveats.ts`).
+  impactMild: {
+    length_short:
+      "Slightly shorter than ideal; usually makes little difference.",
+    length_long: "Slightly longer than ideal; usually makes little difference.",
+    width_narrow:
+      "Slightly narrower than ideal; usually makes little difference.",
+    width_wide: "Slightly wider than ideal; usually makes little difference.",
+    height_low: "Slightly lower than ideal; usually makes little difference.",
+    height_high: "Slightly taller than ideal; usually makes little difference.",
+    hump_mismatch_grip:
+      "The highest point sits a little off from where your grip rests your palm; usually makes little difference.",
+    flare_crowds_fingers:
+      "The front narrows slightly, so your fingers may sit a little closer; usually makes little difference.",
+    thumb_rest_missing:
+      "No thumb rest, so your thumb has less to lean on; usually makes little difference.",
+    weight_heavier:
+      "Slightly heavier than the range you chose; usually makes little difference.",
+    weight_lighter:
+      "Slightly lighter than the range you chose; usually makes little difference.",
+  },
+  // 2026-12-14, candidate (未拍板).
+  goodMeaningNoCaveat: "Mostly lines up.",
+  // 2026-12-14, candidate (未拍板).
+  caveatLabel: { strong: "Watch out for", mild: "Small notes" },
   provisional:
     "An estimate from your hand size; the method is still being tuned, so treat it as a guide.",
 };

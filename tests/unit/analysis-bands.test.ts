@@ -25,6 +25,7 @@ import {
   POSITIVE_REASON_CODES,
 } from "../../src/server/analysis/reasonText";
 import { analysisOutputSchema } from "../../src/server/analysis/schema";
+import { bandMeaning, isCaveatCode } from "../../src/lib/results/caveats";
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
 
 /**
@@ -117,15 +118,29 @@ describe("buildAnalysisInput — band and impact", () => {
   });
 
   it.each(REASON_CODES)(
-    "gives reason code %s its English impact sentence",
+    "gives reason code %s its English impact sentence (the mild one for a caveat at score 80)",
     (code) => {
       const { subscores } = inputFor(entryWith(code)).topPicks[0]!;
       for (const key of SUBSCORES) {
         expect(subscores[key].reasonCode).toBe(code);
-        expect(subscores[key].impact).toBe(en.impact[code]);
+        if (isCaveatCode(code)) {
+          // 80 is at or above the cut (caveats.ts, 2026-12-14): a small note.
+          expect(subscores[key].impact).toBe(en.impactMild[code]);
+          expect(subscores[key].caveat).toBe("mild");
+        } else {
+          expect(subscores[key].impact).toBe(en.impact[code]);
+          expect(subscores[key]).not.toHaveProperty("caveat");
+        }
       }
     },
   );
+
+  it("gives a caveat below the cut the strong grade and the full impact sentence", () => {
+    const { subscores } = inputFor(entryWith("length_long", { score: 40 }))
+      .topPicks[0]!;
+    expect(subscores.length.caveat).toBe("strong");
+    expect(subscores.length.impact).toBe(en.impact.length_long);
+  });
 
   it("carries the estimate note", () => {
     expect(inputFor().estimateNote).toBe(en.provisional);
@@ -189,8 +204,16 @@ describe("buildPrompt — how it will feel to use", () => {
       const top = data(inputFor(entryWith("length_ideal", { total })))
         .topPicks[0]!;
       expect(top.band).toBe(band);
-      expect(top.meaning).toBe(en.bands[band].meaning);
-      expect(shown).toContain(en.bands[band].meaning);
+      // No caveat on this entry: the meaning is the one `bandMeaning` allows
+      // next to none (caveats.ts, 2026-12-14), and none for fair or poor.
+      const meaning = bandMeaning(band, 0, en);
+      if (meaning === null) {
+        expect(top.meaning).toBeUndefined();
+        expect(shown).not.toContain(en.bands[band].meaning);
+      } else {
+        expect(top.meaning).toBe(meaning);
+        expect(shown).toContain(meaning);
+      }
       expect(shown).toContain(en.impact.length_ideal);
       for (const key of SUBSCORES) {
         expect(top.subscores[key]!.impact).toBe(en.impact.length_ideal);
@@ -290,7 +313,9 @@ describe("analyse with the stub client — the new input reaches the model", () 
     expect(sent).toContain(`"band":"very_good"`);
     expect(sent).toContain(en.bands.very_good.meaning);
     expect(sent).toContain(en.impact.length_ideal);
-    expect(sent).toContain(en.impact.flare_crowds_fingers);
+    // The fixture's front flare scores 70: a mild caveat (caveats.ts).
+    expect(sent).toContain(en.impactMild.flare_crowds_fingers);
+    expect(sent).toContain('"caveat":"mild"');
     expect(sent).toContain(en.provisional);
   });
 
@@ -419,10 +444,36 @@ describe("buildFallbackOutput — use-experience wording", () => {
         },
       },
     });
+    // Every fixture score is at or above the cut, so all six are mild; the
+    // shared order is by weight x (100 - score): flare 70, thumb 75, height 80.
     expect(buildFallbackOutput(inputFor(entry)).tradeoffs).toEqual([
-      en.impact.length_short,
-      en.impact.width_wide,
-      en.impact.height_high,
+      en.impactMild.flare_crowds_fingers,
+      en.impactMild.thumb_rest_missing,
+      en.impactMild.height_high,
+    ]);
+  });
+
+  it("lists strong tradeoffs first, worst first, with their full sentences", () => {
+    const base = makeEntry();
+    const at = (
+      key: keyof typeof base.subscores,
+      score: number,
+      code: ReasonCode,
+    ) => ({ ...base.subscores[key], score, reason: { code, params: {} } });
+    const entry = makeEntry({
+      subscores: {
+        length: at("length", 50, "length_long"),
+        gripWidth: at("gripWidth", 30, "width_narrow"),
+        heightHump: at("heightHump", 60, "height_high"),
+        frontFlare: at("frontFlare", 75, "flare_crowds_fingers"),
+        thumb: at("thumb", 20, "thumb_rest_missing"),
+        weight: at("weight", 95, "weight_in_range"),
+      },
+    });
+    expect(buildFallbackOutput(inputFor(entry)).tradeoffs).toEqual([
+      en.impact.thumb_rest_missing,
+      en.impact.width_narrow,
+      en.impact.length_long,
     ]);
   });
 
@@ -465,14 +516,22 @@ describe("buildFallbackOutput — use-experience wording", () => {
   );
 
   it("agrees with its own whyTopPick: the headline never says top match when the meaning says look elsewhere", () => {
-    for (let total = 0; total <= 100; total++) {
-      const out = buildFallbackOutput(
-        inputFor(entryWith("length_ideal", { total })),
-      );
-      const saysLookElsewhere = out.whyTopPick.includes("look at other mice");
-      expect(out.headline.includes("top match"), `total ${total}`).toBe(
-        !saysLookElsewhere,
-      );
+    // With no caveat a poor pick shows no band sentence (caveats.ts,
+    // 2026-12-14), so both codes are walked: one with a caveat, one without.
+    for (const code of ["length_ideal", "length_long"] as const) {
+      for (let total = 0; total <= 100; total++) {
+        const input = inputFor(entryWith(code, { total }));
+        const out = buildFallbackOutput(input);
+        const saysLookElsewhere = out.whyTopPick.includes("look at other mice");
+        if (saysLookElsewhere) {
+          expect(out.headline.includes("top match"), `total ${total}`).toBe(
+            false,
+          );
+        }
+        expect(out.headline.includes("top match"), `total ${total}`).toBe(
+          input.topPicks[0]!.band !== "poor",
+        );
+      }
     }
   });
 
@@ -529,6 +588,10 @@ describe("buildFallbackOutput — use-experience wording", () => {
     expect(low.caveats[1]).toBe(en.provisional);
   });
 
+  /** The fallback's no-reasons sentence (analyse.ts UNSCORED_TEXT.en.noReasons), written out by hand. */
+  const NO_REASONS_EN =
+    "See the details below for how its length, width and height compare with the sizes you need.";
+
   // Which side of the fallback each reason code belongs on, written out by hand.
   // It is the oracle: it is NOT built from POSITIVE_REASON_CODES or
   // NEGATIVE_REASON_CODES, so a code that moves to the wrong side (or is added
@@ -581,18 +644,31 @@ describe("buildFallbackOutput — use-experience wording", () => {
       for (const total of [20, 60, 75, 95]) {
         const input = inputFor(entryWith(code, { total }));
         const out = buildFallbackOutput(input);
-        const meaning = en.bands[input.topPicks[0]!.band!].meaning;
-        expect(analysisOutputSchema.safeParse(out).success).toBe(true);
         const side = SIDE_OF[code];
+        // The band sentence allowed next to this many caveats (caveats.ts,
+        // 2026-12-14): one for a tradeoff code (deduped), none otherwise.
+        const meaning = bandMeaning(
+          input.topPicks[0]!.band!,
+          side === "tradeoff" ? 1 : 0,
+          en,
+        );
+        expect(analysisOutputSchema.safeParse(out).success).toBe(true);
+        const why = (...parts: (string | null)[]) =>
+          parts.filter((p): p is string => Boolean(p)).join(" ") ||
+          NO_REASONS_EN;
         if (side === "helpful") {
-          expect(out.whyTopPick).toBe(`${meaning} ${en.impact[code]}`);
+          expect(out.whyTopPick).toBe(why(meaning, en.impact[code]));
           expect(out.tradeoffs).toEqual([]);
         } else if (side === "tradeoff") {
-          expect(out.tradeoffs).toEqual([en.impact[code]]);
-          expect(out.whyTopPick).toBe(meaning);
+          // Score 80: a mild caveat, its softer sentence.
+          expect(isCaveatCode(code)).toBe(true);
+          if (isCaveatCode(code)) {
+            expect(out.tradeoffs).toEqual([en.impactMild[code]]);
+          }
+          expect(out.whyTopPick).toBe(why(meaning));
         } else {
           expect(out.tradeoffs).toEqual([]);
-          expect(out.whyTopPick).toBe(meaning);
+          expect(out.whyTopPick).toBe(why(meaning));
         }
         for (const text of [
           out.headline,
@@ -728,7 +804,7 @@ describe("buildPrompt — every instruction line is pinned", () => {
     ],
     [
       "tradeoffs",
-      '- "tradeoffs" (up to three): what may take getting used to, taken from the sub-scores in a lower band.',
+      '- "tradeoffs" (up to three): what may take getting used to, taken from the sub-scores that carry a "caveat", "strong" ones first. A "mild" caveat is a small note: keep its softer wording and never present it as a problem.',
     ],
     [
       "whatToAvoid",
