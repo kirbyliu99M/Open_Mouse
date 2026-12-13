@@ -12,9 +12,12 @@ import {
   buildCardHtml,
 } from "../../src/server/passport-mcp/card/card-html";
 import {
+  HAND_TYPE_KICKER,
+  HAND_TYPE_NOTE,
   buildCheckFit,
   buildRecommendation,
 } from "../../src/server/passport-mcp/present";
+import { zhTW as BANDS } from "../../src/lib/copy/fit-bands";
 import {
   callTool,
   type PassportDeps,
@@ -226,6 +229,16 @@ describe("card HTML", () => {
       expect(() => buildCardHtml(bad)).toThrow();
     }
     expect(PASSPORT_CARD_URI).toMatch(/^ui:\/\/passport\/card-v\d+\.html$/);
+  });
+
+  it("is version 5 (caveat rows and hand-type wording, 2026-12-14)", () => {
+    expect(PASSPORT_CARD_URI).toBe("ui://passport/card-v5.html");
+  });
+
+  it("tags watch-outs with the site's own caveat labels", () => {
+    expect(html).toContain(`wo:"${BANDS.caveatLabel.strong}"`);
+    expect(html).toContain(`mi:"${BANDS.caveatLabel.mild}"`);
+    expect(BANDS.caveatLabel).toEqual({ strong: "要注意", mild: "小提醒" });
   });
 });
 
@@ -492,6 +505,8 @@ describe("card rendering", () => {
         suggestRescan: false,
         hand: "右手",
         handType: "中型滑鼠・抓握・寬身",
+        handTypeKicker: HAND_TYPE_KICKER,
+        handTypeNote: HAND_TYPE_NOTE,
         grip: { used: "抓握", source: "依手型推估" },
         measurementsMm: { handLength: 190, palmWidth: 89 },
         typedByHand: false,
@@ -503,6 +518,17 @@ describe("card rendering", () => {
     expect(c.app.textContent).toContain("190 mm");
     expect(c.app.textContent).toContain("中型滑鼠・抓握・寬身");
     expect(buttons(c.app).map((b) => b.textContent)).toEqual(["重新掃描"]);
+    // The kicker above the title, the note below it (2026-12-14, candidate).
+    const all = c.app.all();
+    const h2 = c.app.find((e) => e.tagName === "h2")[0]!;
+    const kicker = c.app.find(
+      (e) => e.tagName === "p" && e.textContent === HAND_TYPE_KICKER,
+    )[0]!;
+    const note = c.app.find(
+      (e) => e.className === "sm" && e.textContent === HAND_TYPE_NOTE,
+    )[0]!;
+    expect(all.indexOf(kicker)).toBeLessThan(all.indexOf(h2));
+    expect(all.indexOf(note)).toBeGreaterThan(all.indexOf(h2));
 
     await c.toolResult(
       asToolResult({
@@ -526,6 +552,213 @@ describe("card rendering", () => {
       params: {},
     });
     expect(c.app.textContent).toBe("這次沒有完成。");
+  });
+});
+
+describe("card rows: the caveat rule (2026-12-14, candidate)", () => {
+  const WHY = ["握寬剛好。", "前端有支撐。"];
+  const WHY_KEYS = ["握寬", "前端外擴"];
+  function checkSc(
+    bandKey: string,
+    watchOut: string[],
+    watchOutLevels: string[],
+    why = WHY,
+  ) {
+    return {
+      found: true,
+      status: "ranked",
+      name: "Example Mouse",
+      band: "標籤",
+      bandKey,
+      meaning: "意思",
+      why,
+      whyKeys: WHY_KEYS.slice(0, why.length),
+      watchOut,
+      watchOutKeys: ["長度", "高度與駝峰", "拇指支撐"].slice(
+        0,
+        watchOut.length,
+      ),
+      watchOutLevels,
+      alternatives: [],
+      scoresHiddenNote: null,
+      page: `${ISSUER}/mice/example`,
+      image: null,
+      note: "n",
+    };
+  }
+  async function rowsOf(sc: Record<string, unknown>) {
+    const c = mountCard();
+    await c.initialize();
+    await c.toolResult(asToolResult(sc));
+    return c.app
+      .find((e) => e.tagName === "li")
+      .map((li) => ({
+        key: li.children[0]!.textContent,
+        tag: li.find((e) => e.tagName === "b")[0] ?? null,
+        text: li.children[li.children.length - 1]!.textContent,
+      }));
+  }
+
+  it("fair with one small note: one why row, then the note tagged 小提醒", async () => {
+    const rows = await rowsOf(checkSc("fair", ["略長。"], ["mild"]));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.tag).toBeNull();
+    expect(rows[0]!.text).toBe(WHY[0]);
+    expect(rows[1]!.tag!.className).toBe("tg mi");
+    expect(rows[1]!.tag!.textContent).toBe("小提醒");
+    expect(rows[1]!.text).toBe("略長。");
+  });
+
+  it.each(["fair", "poor"])(
+    "%s with two or more caveats: both rows are watch-outs, tagged 要注意",
+    async (band) => {
+      const rows = await rowsOf(
+        checkSc(
+          band,
+          ["太長。", "太高。", "沒托板。"],
+          ["strong", "strong", "mild"],
+        ),
+      );
+      expect(rows.map((r) => r.key)).toEqual(["長度", "高度與駝峰"]);
+      for (const r of rows) {
+        expect(r.tag!.className).toBe("tg");
+        expect(r.tag!.textContent).toBe("要注意");
+      }
+    },
+  );
+
+  it("very_good with only small notes keeps two why rows and no tag", async () => {
+    const rows = await rowsOf(
+      checkSc("very_good", ["略長。", "略有出入。"], ["mild", "mild"]),
+    );
+    expect(rows.map((r) => r.text)).toEqual(WHY);
+    expect(rows.every((r) => r.tag === null)).toBe(true);
+  });
+
+  it("very_good whose first caveat is strong: one why row and one 要注意 row", async () => {
+    const rows = await rowsOf(
+      checkSc("very_good", ["太高。", "略長。"], ["strong", "mild"]),
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.tag).toBeNull();
+    expect(rows[1]!.tag!.textContent).toBe("要注意");
+    expect(rows[1]!.text).toBe("太高。");
+  });
+
+  it("good with a caveat: one why row and one watch-out row", async () => {
+    const rows = await rowsOf(checkSc("good", ["太高。"], ["strong"]));
+    expect(rows.map((r) => r.text)).toEqual([WHY[0], "太高。"]);
+  });
+
+  it("a watch-out fills a row when there are fewer than two why", async () => {
+    const rows = await rowsOf(
+      checkSc("very_good", ["略長。"], ["mild"], [WHY[0]!]),
+    );
+    expect(rows.map((r) => r.text)).toEqual([WHY[0], "略長。"]);
+    expect(rows[1]!.tag!.textContent).toBe("小提醒");
+  });
+
+  it("never draws more than two rows, whatever the lists hold", async () => {
+    for (const band of ["very_good", "good", "fair", "poor", null]) {
+      for (const n of [0, 1, 2, 3]) {
+        const levels = ["strong", "mild", "strong"].slice(0, n);
+        const rows = await rowsOf(
+          checkSc(
+            band as string,
+            ["一句。", "二句。", "三句。"].slice(0, n),
+            levels,
+          ),
+        );
+        expect(rows.length, `${band} ${n}`).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  it("the G703 report: a fair check_fit now shows its mismatches, not two positive rows", async () => {
+    const base = makeEntry();
+    const g703: FitEntry = {
+      ...base,
+      rank: 1,
+      total: 55,
+      mouse: {
+        ...base.mouse,
+        slug: "logitech-g703",
+        brand: "Logitech",
+        model: "G703 Lightspeed",
+      },
+      subscores: {
+        length: {
+          score: 9,
+          weight: 0.3,
+          reason: { code: "length_long", params: {} },
+        },
+        gripWidth: {
+          score: 93,
+          weight: 0.25,
+          reason: { code: "width_ideal", params: {} },
+        },
+        heightHump: {
+          score: 43,
+          weight: 0.2,
+          reason: { code: "height_high", params: {} },
+        },
+        frontFlare: {
+          score: 95,
+          weight: 0.1,
+          reason: { code: "flare_supports_fingers", params: {} },
+        },
+        thumb: {
+          score: 85,
+          weight: 0.1,
+          reason: { code: "thumb_neutral", params: {} },
+        },
+        weight: {
+          score: null,
+          weight: 0.05,
+          reason: { code: "no_preference", params: {} },
+        },
+      },
+    };
+    const sc = buildCheckFit(
+      makeFit({ results: [g703] }),
+      "G703",
+      ISSUER,
+      ISSUER,
+    );
+    const rows = await rowsOf(sc as unknown as Record<string, unknown>);
+    expect(rows.map((r) => r.key)).toEqual(["長度", "高度與駝峰"]);
+    expect(rows.map((r) => r.tag!.textContent)).toEqual(["要注意", "要注意"]);
+  });
+});
+
+describe("card hand-type subline (Kirby item 4, 2026-12-14)", () => {
+  it("recommend: 「適合你的滑鼠型：…」 once, the grip not repeated, then the note", async () => {
+    const c = mountCard();
+    await c.initialize();
+    const sc = buildRecommendation(fit, {}, ISSUER, ISSUER);
+    await c.toolResult(asToolResult(sc));
+    const [sub, note] = c.app.children;
+    expect(sub!.tagName).toBe("p");
+    expect(sub!.textContent).toBe("適合你的滑鼠型：中型滑鼠・抓握・寬身");
+    expect(sub!.textContent.split("抓握")).toHaveLength(2);
+    expect(note!.className).toBe("sm");
+    expect(note!.textContent).toBe(HAND_TYPE_NOTE);
+  });
+
+  it("recommend with no hand type shows the grip, and no note", async () => {
+    const c = mountCard();
+    await c.initialize();
+    const sc = buildRecommendation(
+      { ...fit, handType: undefined },
+      {},
+      ISSUER,
+      ISSUER,
+    );
+    expect(sc.handType).toBeNull();
+    await c.toolResult(asToolResult(sc));
+    const [sub] = c.app.children;
+    expect(sub!.textContent).toBe("抓握");
+    expect(c.app.textContent).not.toContain(HAND_TYPE_NOTE);
   });
 });
 

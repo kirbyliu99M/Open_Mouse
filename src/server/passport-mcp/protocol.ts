@@ -113,12 +113,24 @@ const gripJson = {
     "握法：palm 趴握、claw 抓握、fingertip 指握。不填就用掃描時的答案或推估。",
 } as const;
 
+/**
+ * `recommend`'s grip: the same, plus that another grip can change the mouse
+ * type (Kirby item 4, 2026-12-14; candidate, 未拍板). `check_fit` keeps
+ * `gripJson`: it never shows the type.
+ */
+const recommendGripJson = {
+  ...gripJson,
+  description: `${gripJson.description}換握法，適合的滑鼠型也可能跟著變。`,
+} as const;
+
 export const TOOLS = [
   {
     name: "get_hand_profile",
     title: "讀取手型",
     description:
-      "讀取使用者最近一次在 Palmate 掃描的手型：手型分級（例：中型滑鼠・抓握・寬身）、手長與掌寬（mm）、掃描日期。沒有掃描時回傳掃描連結。",
+      // 2026-12-14 (Kirby item 4), candidate (未拍板): the label is the
+      // mouse type for the grip, not a grade of the hand.
+      "讀取使用者最近一次在 Palmate 掃描的手型：適合你的滑鼠型（依握法推算，例：中型滑鼠・抓握・寬身）、手長與掌寬（mm）、掃描日期。沒有掃描時回傳掃描連結。",
     inputSchema: {
       type: "object",
       properties: {},
@@ -131,11 +143,12 @@ export const TOOLS = [
     name: "recommend",
     title: "推薦合手的滑鼠",
     description:
-      "依使用者的手型列出最合手的滑鼠：名稱、分級、合手理由、要注意的地方、同款殼的其他版本。不回傳滑鼠尺寸或分數。",
+      // 2026-12-14, candidate (未拍板).
+      "依使用者的手型列出最合手的滑鼠：名稱、分級、合手理由、要注意的地方（含小提醒）、同款殼的其他版本。換握法，適合的滑鼠型也可能跟著變。不回傳滑鼠尺寸或分數。",
     inputSchema: {
       type: "object",
       properties: {
-        grip: gripJson,
+        grip: recommendGripJson,
         limit: {
           type: "integer",
           minimum: 1,
@@ -162,7 +175,8 @@ export const TOOLS = [
     name: "check_fit",
     title: "檢查一支滑鼠合不合手",
     description:
-      "檢查使用者點名的一支滑鼠（例如正在考慮的、或現在用的）合不合手：分級、理由；不太適合時給替代款；找不到時列出相近名稱。",
+      // 2026-12-14, candidate (未拍板).
+      "檢查使用者點名的一支滑鼠（例如正在考慮的、或現在用的）合不合手：分級、理由與要注意的地方（含小提醒）；不太適合時給替代款；找不到時列出相近名稱。",
     inputSchema: {
       type: "object",
       properties: {

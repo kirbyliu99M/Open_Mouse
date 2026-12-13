@@ -32,6 +32,12 @@ export interface ResultsPageCopy {
   topBarLabel: string;
   /** Small line above the hand-type title. */
   handKicker: string;
+  /**
+   * What the hand-type label is: a mouse type worked out from the grip, not a
+   * grade of the hand. Read by the connector (`present.ts`) only; 2026-12-14
+   * candidate, 未拍板 (Kirby item 4).
+   */
+  handTypeNote: string;
   /** Hand-type parts, joined into the title. */
   handSize: Record<"small" | "medium" | "large", string>;
   handGrip: Record<GripStyle, string>;
@@ -225,6 +231,9 @@ export const zhTW: ResultsPageCopy = {
   backTo: (destination) => `返回${destination}`,
   topBarLabel: "結果頁導覽",
   handKicker: "適合你的滑鼠型",
+  // 2026-12-14, candidate (未拍板).
+  handTypeNote:
+    "這是依你的握法推算、適合你的滑鼠型，不是手的分級；換握法，大小和寬窄都可能跟著變。",
   handSize: { small: "小型滑鼠", medium: "中型滑鼠", large: "大型滑鼠" },
   handGrip: { palm: "趴握", claw: "抓握", fingertip: "指握" },
   handWidth: { slim: "窄身", wide: "寬身" },
@@ -368,6 +377,9 @@ export const en: ResultsPageCopy = {
   backTo: (destination) => `Back to ${destination}`,
   topBarLabel: "Results navigation",
   handKicker: "The mouse type for you",
+  // 2026-12-14, candidate (未拍板).
+  handTypeNote:
+    "This is the mouse type worked out from your grip, not a grade of your hand; with another grip, its size and width may change too.",
   handSize: {
     small: "Small mouse",
     medium: "Medium mouse",

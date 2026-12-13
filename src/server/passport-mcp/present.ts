@@ -11,37 +11,57 @@
  *   (Kirby 2026-12-13: the profile is band + mm).
  *
  * Words come from the site's own copy (`fit-bands.ts`, `results-page.ts`), so
- * the assistant and the results page say the same thing.
+ * the assistant and the results page say the same thing. Which strengths and
+ * caveats a mouse gets, their order and their strong / mild grade come from
+ * `src/lib/results/caveats.ts`, the results page's own rule (2026-12-14,
+ * candidate): the connector's two reasons are the first two of the page's
+ * 「為什麼是這支」, and its watch-outs are the page's 「要注意」 then 「小提醒」.
  *
  * The MCP Apps card fields (spec 5.3, 2026-12-13; candidate) are strings,
  * null or booleans only, never numbers, because `structuredContent` is read
  * by the model too: `bandKey`, `image` (absolute URL of the main shell's
  * photo on a fixed origin), `whyKeys` / `watchOutKeys` (index-aligned
- * sub-score labels) and the profile's `scanUrl`.
+ * sub-score labels), `watchOutLevels` (index-aligned "strong" / "mild"),
+ * `handTypeKicker` / `handTypeNote` (constant copy next to the hand type) and
+ * the profile's `scanUrl`.
  */
 import mouseMediaFile from "../../data/mouse-media.json";
 import type {
   FitEntry,
   FitResponse,
   GripStyle,
-  ReasonCode,
   Subscore,
 } from "../../lib/contracts/fit";
-import { SUBSCORES } from "../../lib/contracts/fit";
 import type { HandMeasurements } from "../../lib/contracts/measurement";
 import { zhTW as BAND_COPY } from "../../lib/copy/fit-bands";
 import { RESULTS_PAGE_COPY } from "../../lib/copy/results-page";
 import { zhTW as SCREENS_COPY } from "../../lib/copy/results-screens";
 import type { FitBand } from "../../lib/contracts/fit-bands";
 import { bandOf } from "../../lib/fit/bands";
+import {
+  bandMeaning,
+  caveatSentence,
+  shownCaveats,
+  strengthsOf,
+} from "../../lib/results/caveats";
 import { parseMouseMedia, type MouseMedia } from "../../lib/results/mouseMedia";
 import { SITE_URL } from "../../lib/site";
-import {
-  NEGATIVE_REASON_CODES,
-  POSITIVE_REASON_CODES,
-} from "../analysis/reasonText";
 
 const HAND_COPY = RESULTS_PAGE_COPY["zh-TW"];
+
+/**
+ * Reasons in the connector's "why" list; the results page shows three of the
+ * same list (`WhyList`). 2026-12-14, candidate (未拍板).
+ */
+export const WHY_MAX = 2;
+/** The words over the hand type, the same as the results page's kicker (「適合你的滑鼠型」). */
+export const HAND_TYPE_KICKER = HAND_COPY.handKicker;
+/**
+ * One shared note for `get_hand_profile` and `recommend`: the hand type is a
+ * mouse type worked out from the grip, and it can change with the grip
+ * (Kirby item 4, 2026-12-14; candidate, 未拍板).
+ */
+export const HAND_TYPE_NOTE = HAND_COPY.handTypeNote;
 
 /** A scan older than this is flagged for a re-scan. Candidate, 未拍板. */
 export const RESCAN_AFTER_DAYS = 180;
@@ -101,13 +121,16 @@ export function buildHandProfile(
         86_400_000,
     ),
   );
+  const handType = handTypeLabelZh(fit);
   return {
     hasProfile: true as const,
     scannedOn: taipeiDate(scan.scannedAt),
     daysSinceScan: days,
     suggestRescan: days > RESCAN_AFTER_DAYS,
     hand: HAND_ZH[fit.hand],
-    handType: handTypeLabelZh(fit),
+    handType,
+    handTypeKicker: handType ? HAND_TYPE_KICKER : null,
+    handTypeNote: handType ? HAND_TYPE_NOTE : null,
     grip: {
       used: GRIP_ZH[fit.gripStyle.used],
       source: fit.gripStyle.stated ? "使用者自己選的" : "依手型推估",
@@ -125,17 +148,6 @@ export function buildHandProfile(
 
 function displayName(brand: string, model: string): string {
   return `${brand} ${model}`;
-}
-
-/** The entry's reason codes with their sub-score, strongest weight first. */
-function codesOf(
-  entry: FitEntry,
-): { key: Subscore; code: ReasonCode; weight: number }[] {
-  return SUBSCORES.map((k: Subscore) => ({
-    key: k,
-    code: entry.subscores[k].reason.code,
-    weight: entry.subscores[k].weight,
-  })).sort((a, b) => b.weight - a.weight);
 }
 
 /**
@@ -172,13 +184,16 @@ function photoOf(mainSlug: string, assetOrigin: string): string | null {
 function bandWords(
   entry: FitEntry,
   scoresHidden: boolean,
+  /** How many caveats are listed next to it: a sentence never claims unseen mismatches. */
+  shownCaveatCount: number,
 ): { band: string | null; meaning: string | null; bandKey: FitBand | null } {
   if (scoresHidden) return { band: null, meaning: null, bandKey: null };
   const band = bandOf(entry.total);
   if (!band) return { band: null, meaning: null, bandKey: null };
   return {
     band: BAND_COPY.bands[band].label,
-    meaning: BAND_COPY.bands[band].meaning,
+    // Null for fair / poor with no caveat to show (caveats.ts).
+    meaning: bandMeaning(band, shownCaveatCount, BAND_COPY),
     // The card colours the pill by this key, never by the Chinese label.
     bandKey: band,
   };
@@ -207,22 +222,23 @@ export function presentEntry(
   ];
   const shown =
     (want && members.find((m) => m.connectivity === want)) || members[0]!;
-  const codes = codesOf(entry);
-  const whyCodes = codes
-    .filter((c) => POSITIVE_REASON_CODES.has(c.code))
-    .slice(0, 2);
-  const watchOutCodes = codes
-    .filter((c) => NEGATIVE_REASON_CODES.has(c.code))
-    .slice(0, 1);
+  // The results page's own rule (caveats.ts): the strengths by score, the
+  // caveats strong then mild, worst first, at most three. Scores only order
+  // and grade here; none leaves this function.
+  const why = strengthsOf(entry).slice(0, WHY_MAX);
+  const caveats = shownCaveats(entry);
   return {
     name: displayName(entry.mouse.brand, shown.model),
-    ...bandWords(entry, scoresHidden),
-    why: whyCodes.map((c) => BAND_COPY.impact[c.code]),
+    ...bandWords(entry, scoresHidden, caveats.length),
+    why: why.map((c) => BAND_COPY.impact[c.code]),
     // Index-aligned with `why` / `watchOut`: the sub-score each sentence is
     // about, for the card's "key | sentence" rows (spec 5.3; candidate).
-    whyKeys: whyCodes.map((c) => SUBSCORE_LABEL_ZH[c.key]),
-    watchOut: watchOutCodes.map((c) => BAND_COPY.impact[c.code]),
-    watchOutKeys: watchOutCodes.map((c) => SUBSCORE_LABEL_ZH[c.key]),
+    whyKeys: why.map((c) => SUBSCORE_LABEL_ZH[c.subscore]),
+    watchOut: caveats.map((c) => caveatSentence(c, BAND_COPY)),
+    watchOutKeys: caveats.map((c) => SUBSCORE_LABEL_ZH[c.subscore]),
+    // Index-aligned with `watchOut`: "strong" (要注意) or "mild" (小提醒).
+    // Strings only (card fields rule). 2026-12-14, candidate.
+    watchOutLevels: caveats.map((c) => c.level),
     sameShell: members
       .filter((m) => m !== shown)
       .map((m) => displayName(entry.mouse.brand, m.model)),
@@ -269,8 +285,11 @@ export function buildRecommendation(
     .filter((e) => matchesFilters(e, opts))
     .slice(0, limit)
     .map((e) => presentEntry(e, scoresHidden, origins, opts.connectivity));
+  const handType = handTypeLabelZh(fit);
   return {
-    handType: handTypeLabelZh(fit),
+    handType,
+    handTypeKicker: handType ? HAND_TYPE_KICKER : null,
+    handTypeNote: handType ? HAND_TYPE_NOTE : null,
     gripUsed: GRIP_ZH[fit.gripStyle.used],
     items,
     scoresHiddenNote: scoresHidden ? SCORES_HIDDEN_NOTE : null,
@@ -550,6 +569,7 @@ export function buildCheckFit(
     whyKeys: shown.whyKeys,
     watchOut: shown.watchOut,
     watchOutKeys: shown.watchOutKeys,
+    watchOutLevels: shown.watchOutLevels,
     alternatives,
     scoresHiddenNote: scoresHidden ? SCORES_HIDDEN_NOTE : null,
     page: shown.page,

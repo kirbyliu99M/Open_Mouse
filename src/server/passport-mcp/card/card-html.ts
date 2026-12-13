@@ -24,8 +24,18 @@
  *   only switches its border and `color-scheme`.
  * - Compact inline layout (hardening 2026-12-13, candidate): Claude caps an
  *   inline app's height and clips the rest, so `recommend` shows the top pick
- *   in full (photo, band, two reasons) and the others as one-line rows, about
- *   600 px for the default three. The host's `containerDimensions`
+ *   in full (photo, band, two reason rows) and the others as one-line rows,
+ *   about 600 px for the default three. The two rows (top pick, and the
+ *   `check_fit` mouse) follow the caveat rule of 2026-12-14 (candidate, 未拍板):
+ *   no caveat, or `very_good` whose first caveat is mild → up to two "why"
+ *   rows (a watch-out fills a row only when there are fewer); `fair` / `poor`
+ *   with two or more caveats → both rows are watch-outs; otherwise one "why"
+ *   row and one watch-out row. A watch-out row carries a tag between the key
+ *   and the sentence: 「要注意」 (amber, strong) or 「小提醒」 (grey, mild).
+ *   `recommend`'s subline is 「適合你的滑鼠型：<hand type>」 (the grip only when
+ *   there is no hand type) with the hand-type note as a small line; the
+ *   profile shows the kicker above its title and the note below it.
+ *   The host's `containerDimensions`
  *   (`maxHeight` or a fixed `height`, from the `ui/initialize` result and
  *   `host-context-changed`) caps the body, which then scrolls instead of being
  *   cut; under 480 px the photo is dropped. The reported size never exceeds it.
@@ -34,7 +44,7 @@
  * cache a UI resource.
  */
 
-export const PASSPORT_CARD_URI = "ui://passport/card-v4.html";
+export const PASSPORT_CARD_URI = "ui://passport/card-v5.html";
 export const PASSPORT_CARD_MIME = "text/html;profile=mcp-app";
 /** MCP Apps spec version the card speaks in `ui/initialize`. */
 export const CARD_PROTOCOL_VERSION = "2026-01-26";
@@ -73,6 +83,7 @@ p{margin:4px 0;color:#B5B5BD}
 .rs li{display:flex;gap:12px;padding:3px 0;font-size:14px}
 .k{flex:0 0 5.5em;font-weight:600;color:#fff}
 .s{color:#A1A1A6}
+.tg{color:#F0C34D;white-space:nowrap}.mi{color:#8A8A8F}
 ol{margin:8px 0;padding-left:1.3em;color:#B5B5BD}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:12px 0}
 dt{color:#A1A1A6}dd{margin:0;font-weight:600}
@@ -87,7 +98,8 @@ button:focus-visible{outline:2px solid #7FA8FF;outline-offset:2px}
 /*
  * The card's script. ES5-style on purpose (classic script, no build step).
  * Every user-facing string in `T` is a zh-TW DRAFT (candidate, 未拍板):
- * Kirby confirms the wording before release.
+ * Kirby confirms the wording before release. `T.wo` / `T.mi` (2026-12-14) are
+ * `zhTW.caveatLabel` of `src/lib/copy/fit-bands.ts`; a test pins that.
  */
 const SCRIPT = `(function(){"use strict";
 var O=__ORIGIN__,IMG=O+"/images/";
@@ -99,7 +111,7 @@ alt:"更合手的選擇：",excluded:"不評估",hidden:"不標分級",notFound:
 didYou:"你是不是要找：",signin:"先登入「我的檔案」",start:"開始掃描",rescan:"重新掃描",
 rescanHint:"這次掃描已經有一段時間，建議重新掃描。",
 len:"手長",pw:"掌寬",grip:"握法",hand:"慣用手",date:"掃描日期",typed:"（手動輸入）",
-copy:"沒辦法直接打開，請複製這個網址："};
+copy:"沒辦法直接打開，請複製這個網址：",wo:"要注意",mi:"小提醒"};
 var J="2.0",N="ui/notifications/",P=window.parent,seq=0,wait={},ready=false,ctx={},caps={},lw=0,lh=0,mh=0;
 var D=document,HE=D.documentElement,app=D.getElementById("app"),kind=D.getElementById("kind");
 function post(m){P.postMessage(m,"*")}
@@ -135,9 +147,9 @@ b.addEventListener("click",function(){openLink(url,f)});return b}
 function nm(v){return str(v)?v:""}
 function pill(parent,key,label){
 el("span","pill "+(["very_good","good","fair","poor"].indexOf(key)<0?"":key),str(label)?label:T.hidden,parent)}
-function rows(ul,keys,texts){var k=Array.isArray(keys)?keys:[];
-texts.forEach(function(t,i){if(ul.children.length>=2||!str(t))return;var li=el("li",null,null,ul);
-el("span","k",str(k[i])?k[i]:"",li);el("span","s",t,li)})}
+function rows(ul,keys,texts,lv,n){var k=Array.isArray(keys)?keys:[];
+texts.slice(0,n).forEach(function(t,i){var li=el("li",null,null,ul);
+el("span","k",str(k[i])?k[i]:"",li);if(lv){var m=lv[i]==="mild";el("b",m?"tg mi":"tg",m?T.mi:T.wo,li)}el("span","s",t,li)})}
 function foot(t){if(str(t))el("p","sm",t,app)}
 function mouse(parent,m,check){var a=el("article","m",null,parent);
 if(okImg(m.image)){var ph=el("div","ph",null,a),im=el("img",null,null,ph);
@@ -146,13 +158,16 @@ im.setAttribute("alt",nm(m.name));im.addEventListener("load",size);im.setAttribu
 var top=el("div","top",null,a);el("h3",null,nm(m.name),top);
 pill(top,m.bandKey,m.band);
 if(check&&str(m.meaning))el("p",null,m.meaning,a);var ul=el("ul","rs",null,a);
-rows(ul,m.whyKeys,arr(m.why));rows(ul,m.watchOutKeys,arr(m.watchOut));
+var w=arr(m.why),wo=arr(m.watchOut),lv=arr(m.watchOutLevels),b=m.bandKey,
+r=wo.length&&!(b==="very_good"&&lv[0]!=="strong"),nw=Math.min(w.length,r?(wo.length>1&&(b==="fair"||b==="poor")?0:1):2);
+rows(ul,m.whyKeys,w,null,nw);rows(ul,m.watchOutKeys,wo,lv,2-nw);
 var ss=arr(m.sameShell);if(check&&ss.length)el("p",null,T.shell+ss.join("、"),a);
 link(a,T.detail,m.page,"lk")}
 function line(parent,m){var a=el("article","m c",null,parent),top=el("div","top",null,a);
 if(!link(top,nm(m.name),m.page,"lk",a))el("h3",null,nm(m.name),top);pill(top,m.bandKey,m.band)}
 function rec(sc){kind.textContent=T.kRec;
-var sub=[sc.handType,sc.gripUsed].filter(str).join("・");if(sub)el("p",null,sub,app);
+var ht=str(sc.handType),sub=ht?[sc.handTypeKicker,sc.handType].filter(str).join("："):nm(sc.gripUsed);
+if(sub)el("p",null,sub,app);if(ht&&str(sc.handTypeNote))el("p","sm",sc.handTypeNote,app);
 if(str(sc.scoresHiddenNote))el("p",null,sc.scoresHiddenNote,app);
 var items=sc.items.filter(o);if(items.length)mouse(app,items[0],false);
 items.slice(1).forEach(function(m){line(app,m)});
@@ -165,7 +180,9 @@ el("h3",null,nm(sc.name),t);pill(t,"",T.excluded);if(str(sc.reason))el("p",null,
 if(str(sc.scoresHiddenNote))el("p",null,sc.scoresHiddenNote,app);mouse(app,sc,true);
 if(str(sc.sameShellAs))el("p",null,T.sameAs+sc.sameShellAs,app);
 var al=arr(sc.alternatives);if(al.length)el("p",null,T.alt+al.join("、"),app);foot(sc.note)}
-function pro(sc){kind.textContent=T.kPro;el("h2",null,str(sc.handType)?sc.handType:T.kPro,app);
+function pro(sc){kind.textContent=T.kPro;var ht=str(sc.handType);
+if(ht&&str(sc.handTypeKicker))el("p",null,sc.handTypeKicker,app);el("h2",null,ht?sc.handType:T.kPro,app);
+if(ht&&str(sc.handTypeNote))el("p","sm",sc.handTypeNote,app);
 var dl=el("dl",null,null,app),mm=o(sc.measurementsMm)?sc.measurementsMm:{};
 function row(k,v){if(!str(v))return;el("dt",null,k,dl);el("dd",null,v,dl)}
 function mmText(v){return typeof v==="number"&&isFinite(v)?v+" mm":null}

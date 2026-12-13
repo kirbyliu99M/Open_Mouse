@@ -12,7 +12,10 @@ import {
   buildHandProfile,
   buildRecommendation,
   findMouse,
+  HAND_TYPE_KICKER,
+  HAND_TYPE_NOTE,
   normaliseName,
+  presentEntry,
   SCORES_HIDDEN_NOTE,
   similarNames,
 } from "../../src/server/passport-mcp/present";
@@ -37,7 +40,9 @@ import {
 } from "../../src/server/passport-mcp/card/card-html";
 import { SITE_URL } from "../../src/lib/site";
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
-import type { FitEntry } from "../../src/lib/contracts/fit";
+import type { FitEntry, ReasonCode } from "../../src/lib/contracts/fit";
+import { zhTW as BANDS } from "../../src/lib/copy/fit-bands";
+import { caveatEntry, sub } from "./fixtures/caveat-entries";
 
 const SECRET = "x".repeat(40);
 const USER = "user-kirby";
@@ -387,10 +392,12 @@ describe("present", () => {
       expect(i.watchOutKeys).toHaveLength(i.watchOut.length);
       expect(i.page.startsWith(ORIGIN)).toBe(true);
     }
-    // The fixture's reasons: length and grip width are the positive ones,
-    // front flare the one to watch.
-    expect(first!.whyKeys).toEqual(["長度", "握寬"]);
+    // The fixture's reasons, by score (the results page's rule, caveats.ts):
+    // weight (95) and length (90) lead the positives; front flare (70) is
+    // the one to watch, a mild one.
+    expect(first!.whyKeys).toEqual(["重量", "長度"]);
     expect(first!.watchOutKeys).toEqual(["前端外擴"]);
+    expect(first!.watchOutLevels).toEqual(["mild"]);
     expect(numbersIn(r)).toEqual([]);
     // Without an asset origin, photos use the fixed SITE_URL, never a request origin.
     expect(buildRecommendation(record.fit, {}, ORIGIN).items[0]!.image).toBe(
@@ -447,8 +454,9 @@ describe("present", () => {
       status: "ranked",
       bandKey: "very_good",
       image: `${ASSET}/images/mice/razer-deathadder-v3-pro.webp`,
-      whyKeys: ["長度", "握寬"],
+      whyKeys: ["重量", "長度"],
       watchOutKeys: ["前端外擴"],
+      watchOutLevels: ["mild"],
     });
     expect(numbersIn(c)).toEqual([]);
   });
@@ -539,6 +547,158 @@ describe("similarNames (connector feedback 2026-12-14)", () => {
   });
 });
 
+describe("watch-outs and the band sentence (caveats.ts, 2026-12-14)", () => {
+  const origins = { site: ORIGIN, asset: ASSET };
+
+  it("lists up to three caveats, worst first, with index-aligned keys and levels and no number", () => {
+    // G703-like (fair): length, height and grip width all clearly off.
+    const e = caveatEntry(
+      {
+        length: sub(42, 0.3, "length_long"),
+        gripWidth: sub(63, 0.25, "width_narrow"),
+        heightHump: sub(51, 0.2, "height_high"),
+        frontFlare: sub(95, 0.1, "flare_supports_fingers"),
+        thumb: sub(85, 0.1, "thumb_neutral"),
+        weight: sub(null, 0.05, "no_preference"),
+      },
+      59,
+    );
+    const p = presentEntry(e, false, origins);
+    expect(p.watchOut).toEqual([
+      BANDS.impact.length_long,
+      BANDS.impact.height_high,
+      BANDS.impact.width_narrow,
+    ]);
+    expect(p.watchOutKeys).toEqual(["長度", "高度與駝峰", "握寬"]);
+    expect(p.watchOutLevels).toEqual(["strong", "strong", "strong"]);
+    expect(p.meaning).toBe(BANDS.bands.fair.meaning);
+    expect(numbersIn(p)).toEqual([]);
+  });
+
+  it("words a small deviation on a very good mouse as a small note, never a strong watch-out", () => {
+    // Keychron G4-like (very_good): length a little long, hump a little off.
+    const e = caveatEntry(
+      {
+        length: sub(85, 0.3, "length_long"),
+        gripWidth: sub(100, 0.25, "width_ideal"),
+        heightHump: sub(94, 0.2, "hump_mismatch_grip"),
+        frontFlare: sub(100, 0.1, "flare_supports_fingers"),
+        thumb: sub(85, 0.1, "thumb_neutral"),
+      },
+      92,
+    );
+    const p = presentEntry(e, false, origins);
+    expect(p.watchOut[0]).toBe(BANDS.impactMild.length_long);
+    expect(p.watchOutLevels[0]).toBe("mild");
+    expect(p.watchOutLevels).not.toContain("strong");
+    expect(p.why).toEqual([
+      BANDS.impact.width_ideal,
+      BANDS.impact.flare_supports_fingers,
+    ]);
+  });
+
+  it("keeps the full sentence for a dimension that is clearly off", () => {
+    const e = caveatEntry({ length: sub(50, 0.3, "length_long") }, 75);
+    const p = presentEntry(e, false, origins);
+    expect(p.watchOut).toEqual([BANDS.impact.length_long]);
+    expect(p.watchOutLevels).toEqual(["strong"]);
+  });
+
+  it("never shows a band sentence that claims mismatches the list does not show", () => {
+    const negatives: [keyof FitEntry["subscores"], ReasonCode][] = [
+      ["length", "length_long"],
+      ["gripWidth", "width_narrow"],
+      ["heightHump", "height_high"],
+    ];
+    const claims = new Set([
+      BANDS.bands.good.meaning,
+      BANDS.bands.fair.meaning,
+      BANDS.bands.poor.meaning,
+    ]);
+    for (const [total, band] of [
+      [92, "very_good"],
+      [77, "good"],
+      [60, "fair"],
+      [30, "poor"],
+    ] as const) {
+      for (let n = 0; n <= negatives.length; n++) {
+        const e = caveatEntry(
+          Object.fromEntries(
+            negatives.slice(0, n).map(([k, code]) => [k, sub(40, 0.2, code)]),
+          ),
+          total,
+        );
+        const p = presentEntry(e, false, origins);
+        expect(p.bandKey).toBe(band);
+        expect(p.watchOut).toHaveLength(n);
+        if (p.meaning !== null && claims.has(p.meaning)) {
+          expect(p.watchOut.length, `${band} ${n}`).toBeGreaterThanOrEqual(1);
+        }
+        if (n === 0 && band === "good") {
+          expect(p.meaning).toBe(BANDS.goodMeaningNoCaveat);
+        }
+        if (n === 0 && (band === "fair" || band === "poor")) {
+          expect(p.meaning).toBeNull();
+        }
+        if (n > 0 || band === "very_good") {
+          expect(p.meaning).toBe(BANDS.bands[band].meaning);
+        }
+      }
+    }
+  });
+});
+
+describe("hand type wording (Kirby item 4, 2026-12-14)", () => {
+  it("get_hand_profile and recommend return the same note and the site's kicker", async () => {
+    const profile = (await callTool("get_hand_profile", {}, deps()))
+      .structuredContent as Record<string, unknown>;
+    const rec = (await callTool("recommend", {}, deps()))
+      .structuredContent as Record<string, unknown>;
+    expect(profile.handTypeNote).toBe(HAND_TYPE_NOTE);
+    expect(rec.handTypeNote).toBe(HAND_TYPE_NOTE);
+    expect(profile.handTypeKicker).toBe("適合你的滑鼠型");
+    expect(rec.handTypeKicker).toBe(HAND_TYPE_KICKER);
+    expect(HAND_TYPE_KICKER).toBe("適合你的滑鼠型");
+    expect(HAND_TYPE_NOTE).not.toMatch(/\d/);
+    // The grip stays in the data for the model; only the card stops repeating it.
+    expect(rec.gripUsed).toBe("抓握");
+  });
+
+  it("sends neither when there is no hand type", async () => {
+    const bare: HandRecord = {
+      ...record,
+      fit: { ...record.fit, handType: undefined },
+    };
+    const profile = (await callTool("get_hand_profile", {}, deps(bare)))
+      .structuredContent as Record<string, unknown>;
+    const rec = (await callTool("recommend", {}, deps(bare)))
+      .structuredContent as Record<string, unknown>;
+    for (const sc of [profile, rec]) {
+      expect(sc.handType).toBeNull();
+      expect(sc.handTypeKicker).toBeNull();
+      expect(sc.handTypeNote).toBeNull();
+    }
+  });
+
+  it("tells the model the label follows the grip", () => {
+    const tool = (name: string) => TOOLS.find((t) => t.name === name)!;
+    const gripOf = (name: string) =>
+      (
+        tool(name).inputSchema.properties as Record<
+          string,
+          { description?: string }
+        >
+      ).grip!.description!;
+    expect(tool("get_hand_profile").description).toContain(
+      "適合你的滑鼠型（依握法推算",
+    );
+    expect(tool("get_hand_profile").description).not.toContain("手型分級");
+    expect(tool("recommend").description).toContain("換握法");
+    expect(gripOf("recommend")).toContain("換握法");
+    expect(gripOf("check_fit")).not.toContain("換握法");
+  });
+});
+
 describe("tools", () => {
   it("lists five tools with object input schemas", () => {
     expect(TOOLS.map((t) => t.name)).toEqual([
@@ -597,6 +757,10 @@ describe("tools", () => {
   // Review 2026-12-13: every key the tools send about the person must be on
   // the consent list (oauth.ts canRead) and in privacy 三.9. Adding a key here
   // means updating both, then this list.
+  // 2026-12-14: `handTypeKicker` and `handTypeNote` are constant copy (the
+  // same words for everyone, nothing about the person), and `watchOutLevels`
+  // is part of the 「理由」 privacy 三.9 already lists (a strong / mild word
+  // per watch-out), so neither the consent list nor the privacy text changes.
   it("tool output keys are the reviewed set (consent list and privacy 三.9 cover them)", async () => {
     const profile = (await callTool("get_hand_profile", {}, deps()))
       .structuredContent;
@@ -606,6 +770,8 @@ describe("tools", () => {
         "grip",
         "hand",
         "handType",
+        "handTypeKicker",
+        "handTypeNote",
         "hasProfile",
         "measurementsMm",
         "note",
@@ -622,6 +788,8 @@ describe("tools", () => {
       [
         "gripUsed",
         "handType",
+        "handTypeKicker",
+        "handTypeNote",
         "items",
         "note",
         "reminder",
@@ -640,6 +808,7 @@ describe("tools", () => {
         "sameShell",
         "watchOut",
         "watchOutKeys",
+        "watchOutLevels",
         "why",
         "whyKeys",
       ].sort(),
