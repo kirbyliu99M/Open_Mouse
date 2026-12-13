@@ -206,7 +206,7 @@ const OUTCOME_ZH = {
 
 function scanLink(deps: PassportDeps) {
   return {
-    url: `${deps.siteOrigin}/scan`,
+    url: `${deps.siteOrigin}/scan/easy`,
     steps: [
       "用手機打開連結，準備一張 A4 白紙。",
       "把手平放在空白的 A4 紙上、手指併攏，從正上方拍照。",

@@ -386,7 +386,7 @@ describe("tools", () => {
       expect(r.isError).toBe(false);
       expect(r.structuredContent).toMatchObject({
         hasProfile: false,
-        scan: { url: `${ORIGIN}/scan` },
+        scan: { url: `${ORIGIN}/scan/easy` },
       });
     }
   });
