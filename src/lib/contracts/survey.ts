@@ -266,6 +266,24 @@ export const surveySubmitResponseSchema = z.strictObject({
 });
 
 /**
+ * Why a `POST` was refused with 409. The page says different things for the
+ * two (Kirby 2026-12-13: a typed-in scan showed "already sent its answers"):
+ *   - `typed_in`: the scan's hand size was typed in (calibration method
+ *     manual-entry), so it cannot join the similar-hand pool and cannot answer;
+ *   - `already_contributed`: this scan has already contributed.
+ */
+export const SURVEY_REFUSAL_REASONS = [
+  "typed_in",
+  "already_contributed",
+] as const;
+
+/** `409` body of a `POST`: the error line and why. */
+export const surveyRefusedResponseSchema = z.strictObject({
+  error: z.string().min(1),
+  reason: z.enum(SURVEY_REFUSAL_REASONS),
+});
+
+/**
  * The most mice a signed-in person can keep on their account (ratings and
  * other mice together). Wider than `MAX_RATED_MICE`, which caps one
  * submission: a person who scans and answers more than once builds up more
@@ -365,6 +383,7 @@ export const surveyEditResponseSchema = z.strictObject({
 
 export type SurveySubmission = z.infer<typeof surveySubmissionSchema>;
 export type SurveySubmitResponse = z.infer<typeof surveySubmitResponseSchema>;
+export type SurveyRefusedResponse = z.infer<typeof surveyRefusedResponseSchema>;
 export type SurveyEdit = z.infer<typeof surveyEditSchema>;
 export type SurveyMineResponse = z.infer<typeof surveyMineResponseSchema>;
 export type SurveyEditResponse = z.infer<typeof surveyEditResponseSchema>;

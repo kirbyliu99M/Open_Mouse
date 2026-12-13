@@ -449,30 +449,39 @@ function miceAfterAdd(body: SurveyEdit): number {
 /**
  * The signed-out view's 「不登入，直接回答問卷」 link and the form behind it, for
  * a visitor whose browser holds a scan (`scanId` comes from the scan-session
- * cookie, resolved on the server). With no scan the link goes to `/scan/easy`.
+ * cookie, resolved on the server). With no scan the link goes to `/scan/easy`,
+ * and so does a scan whose hand size was typed in (`typedIn`): the server
+ * refuses it (409 `typed_in`), so no form opens for it (Kirby 2026-12-13).
  */
 export function SignedOutAnswer({
   scanId,
+  typedIn = false,
   catalogue,
   mouseNames,
   showModelField = false,
 }: {
   scanId: string | null;
+  typedIn?: boolean;
   catalogue: readonly CatalogueChoice[];
   mouseNames: Readonly<Record<string, string>>;
   showModelField?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const answerable = typedIn ? null : scanId;
   const { last, onClickCapture } = useLastTrigger();
   return (
     <>
       <div onClickCapture={onClickCapture}>
-        <AnonymousAnswerLink scanId={scanId} onOpen={() => setOpen(true)} />
+        <AnonymousAnswerLink
+          scanId={answerable}
+          typedIn={typedIn}
+          onOpen={() => setOpen(true)}
+        />
       </div>
       <Presence kind="sheet">
-        {open && scanId !== null && (
+        {open && answerable !== null && (
           <QuestionnaireForm
-            scanId={scanId}
+            scanId={answerable}
             signedIn={false}
             catalogue={catalogue}
             mouseNames={mouseNames}

@@ -3,6 +3,7 @@ import {
   surveyEditResponseSchema,
   surveyEditSchema,
   surveyMineResponseSchema,
+  surveyRefusedResponseSchema,
   surveySubmissionSchema,
   surveySubmitResponseSchema,
 } from "../../lib/contracts/survey";
@@ -189,14 +190,18 @@ export async function handleSurveySubmission(
     // its width is a skin width, the pool's a joint-centre width, and the gap
     // is not measured), and a contribution has no field to mark it, so it is
     // refused here, before anything is stored. 409, as "this scan cannot
-    // contribute" (routes.ts lists 409 for a repeat only; the contract's text
-    // is Claude's to extend).
+    // contribute", with its own `reason` so the page does not call it a
+    // repeat (Kirby 2026-12-13).
     if (scan.calibrationMethod === "manual-entry") {
       log.info("survey.refused_manual_entry", { route: SURVEY_LOG_ROUTE });
-      return json(409, {
-        error:
-          "This scan's numbers were typed in, so it cannot join the hand pool.",
-      });
+      return json(
+        409,
+        surveyRefusedResponseSchema.parse({
+          error:
+            "This scan's numbers were typed in, so it cannot join the hand pool.",
+          reason: "typed_in",
+        }),
+      );
     }
 
     const mouseIdBySlug = await deps.surveyRepo.findMouseIdsBySlug(
@@ -228,7 +233,13 @@ export async function handleSurveySubmission(
     if (outcome === "scan_gone") return json(404, { error: "Scan not found." });
     if (outcome === "already_contributed") {
       log.info("survey.conflict", { route: SURVEY_LOG_ROUTE });
-      return json(409, { error: "This scan has already contributed." });
+      return json(
+        409,
+        surveyRefusedResponseSchema.parse({
+          error: "This scan has already contributed.",
+          reason: "already_contributed",
+        }),
+      );
     }
 
     const response = surveySubmitResponseSchema.parse({

@@ -105,6 +105,40 @@ describe("postSurvey", () => {
     expect(down).toEqual({ ok: false, reason: "network" });
   });
 
+  it("tells a typed-in scan's 409 from a repeat by the body's reason", async () => {
+    const refused = (body: unknown) => async () => ({
+      ok: false,
+      status: 409,
+      json: async () => body,
+    });
+    expect(
+      await postSurvey(
+        submission(),
+        refused({ error: "typed in", reason: "typed_in" }),
+      ),
+    ).toEqual({ ok: false, reason: "typed_in" });
+    expect(
+      await postSurvey(
+        submission(),
+        refused({ error: "again", reason: "already_contributed" }),
+      ),
+    ).toEqual({ ok: false, reason: "conflict" });
+    // A body that is not the contract's, or cannot be read, is a repeat.
+    expect(await postSurvey(submission(), refused({ error: "x" }))).toEqual({
+      ok: false,
+      reason: "conflict",
+    });
+    expect(
+      await postSurvey(submission(), async () => ({
+        ok: false,
+        status: 409,
+        json: async () => {
+          throw new SyntaxError("not json");
+        },
+      })),
+    ).toEqual({ ok: false, reason: "conflict" });
+  });
+
   it("refuses a comment with an email or a phone number before it leaves the browser", async () => {
     const fetchImpl = vi.fn(async () => ({ ok: true, status: 201 }));
     for (const text of ["寫信給我 me@example.com", "打給我 0912 345 678"]) {

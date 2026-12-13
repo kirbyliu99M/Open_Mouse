@@ -101,6 +101,12 @@ export interface AccountCopy {
   /** The empty-state button; it opens the questionnaire form (Kirby, 2026-10-12). */
   answerQuestionnaire: string;
   noAnswersNoScan: string;
+  /**
+   * The latest scan's hand size was typed in, so it cannot answer the
+   * questionnaire; shown instead of the button or the signed-out form link
+   * (Kirby 2026-12-13, candidate).
+   */
+  latestTypedIn: string;
 
   // 其他回答.
   otherHeading: string;
@@ -216,6 +222,7 @@ export const zhTW: AccountCopy = {
   noAnswersBody: "回答幾個問題，幫手掌大小相近的人找到合適的滑鼠。",
   answerQuestionnaire: "我的滑鼠",
   noAnswersNoScan: "量測之後，才能回答問卷。",
+  latestTypedIn: "手動輸入的尺寸不適用問卷回報，請用掃描功能重新測量。",
 
   otherHeading: "其他回答",
   mainUseRow: "主要用途",
@@ -330,6 +337,8 @@ export const en: AccountCopy = {
     "Answer a few questions to help people with a similar hand size find a mouse.",
   answerQuestionnaire: "My mice",
   noAnswersNoScan: "Measure your hand first, then you can answer.",
+  latestTypedIn:
+    "Typed-in hand sizes can't be used for the questionnaire. Please measure again with the scan.",
 
   otherHeading: "Other answers",
   mainUseRow: "Main use",

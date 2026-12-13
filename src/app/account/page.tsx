@@ -5,7 +5,7 @@ import {
   readAccountEmail,
   readCatalogueChoices,
   readMouseNames,
-  readSessionLatestScanId,
+  readSessionLatestScan,
 } from "../../server/account/profile";
 import {
   SCAN_SESSION_COOKIE,
@@ -45,9 +45,9 @@ export default async function AccountPage() {
     const sessionId = configured
       ? parseSessionId((await cookies()).get(SCAN_SESSION_COOKIE)?.value)
       : null;
-    const [ownScanId, choices] = configured
+    const [ownScan, choices] = configured
       ? await Promise.all([
-          readSessionLatestScanId(sessionId).catch(() => null),
+          readSessionLatestScan(sessionId).catch(() => null),
           readCatalogueChoices().catch(() => []),
         ])
       : [null, []];
@@ -72,7 +72,8 @@ export default async function AccountPage() {
               <AuthButton action="in" />
             </form>
             <SignedOutAnswer
-              scanId={ownScanId}
+              scanId={ownScan?.scanId ?? null}
+              typedIn={ownScan?.typedIn ?? false}
               catalogue={choices}
               mouseNames={mouseNamesFromRows(choices)}
             />
