@@ -199,6 +199,30 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Hand-passport OAuth metadata (spec 3.2, candidate 未拍板): the
+  // `.well-known` addresses MCP clients look up are served by route handlers
+  // under /api/oauth/metadata. Same-origin rewrites only (nothing is proxied
+  // to another host, so no cookie leaves); with OAuth off both handlers
+  // answer 404. The path form of the protected-resource address (RFC 9728
+  // section 3.1) is the one the 401 from /api/mcp points at; the root form
+  // is what a client tries without that pointer. The CSP is not changed for
+  // any of this.
+  async rewrites() {
+    return [
+      {
+        source: "/.well-known/oauth-authorization-server",
+        destination: "/api/oauth/metadata/authorization-server",
+      },
+      {
+        source: "/.well-known/oauth-protected-resource",
+        destination: "/api/oauth/metadata/protected-resource",
+      },
+      {
+        source: "/.well-known/oauth-protected-resource/api/mcp",
+        destination: "/api/oauth/metadata/protected-resource",
+      },
+    ];
+  },
   async headers() {
     return [
       {

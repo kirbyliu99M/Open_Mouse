@@ -6,6 +6,16 @@ import { handleMcpPost, type PassportDeps } from "./protocol";
 /** Per user: enough for a demo conversation, not for scraping. Candidate. */
 export const PASSPORT_MCP_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 export const PASSPORT_MCP_RATE_LIMIT_MAX = 60;
+/** `rate_limits` key prefix of the public OAuth route `/api/mcp`. */
+export const PASSPORT_MCP_RATE_LIMIT_PREFIX = "mcp:";
+/**
+ * Key prefix of the legacy signed-link route `/api/mcp/[key]` (hardening
+ * 2026-12-13, candidate, 未拍板): its own budget. That route still counts
+ * every request, card reads and initialize included (decisions #10 keeps its
+ * behaviour), so sharing `mcp:` with the OAuth route would let one member's
+ * legacy card reads eat that member's OAuth tools/call budget.
+ */
+export const PASSPORT_MCP_LEGACY_RATE_LIMIT_PREFIX = "mcp-legacy:";
 
 /**
  * Browsers that may call the connector directly. Assistant platforms call

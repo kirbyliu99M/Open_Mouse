@@ -71,12 +71,17 @@ describe("English stays what it was", () => {
     expect(how.zhTW.step3Body(null)).toBe("依合手度為收錄的滑鼠排序。");
     expect(learn.en.printPages(1)).toBe("Print 1 page");
     expect(learn.en.printPages(3)).toBe("Print 3 pages");
+    // Measurements, questionnaire and every AI-assistant connection go
+    // together (Pencil AU-6, candidate 2026-12-13).
     expect(account.en.deleteBody(0)).toBe(
-      "This permanently deletes your account, including the email address and name from Google, and signs you out. Photos you sent are not in your account; delete them with their deletion code. This can't be undone.",
+      "This permanently deletes your questionnaire answers, every AI assistant connection, and your account, including the email address and name from Google, and signs you out. Photos you sent are not in your account; delete them with their deletion code. This can't be undone.",
     );
     // The scans go with their value-matching unnamed copies (touchpoint).
     expect(account.en.deleteBody(4)).toContain(
-      "all 4 of your scans, the unnamed copies whose values match them, and ",
+      "all 4 of your scans, the unnamed copies whose values match them, your questionnaire answers, every AI assistant connection, and ",
+    );
+    expect(account.zhTW.deleteBody(2)).toContain(
+      "你全部 2 筆掃描紀錄、與它們數值相符的不記名副本、你的問卷回答、所有 AI 助理的連接，以及你的帳號",
     );
   });
 });

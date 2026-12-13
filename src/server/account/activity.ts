@@ -96,3 +96,35 @@ export async function recordSessionActivity(
     });
   }
 }
+
+/**
+ * A successful tools/call through the hand-passport connector (decisions
+ * 2026-12-13 #6, red-team 5; candidate, 未拍板): the person used the site
+ * through their own AI assistant, so it counts as activity for the 90-day
+ * purge. Token issue and refresh do NOT count (a client may refresh in the
+ * background). There is no session row to read `last_active_at` from, so the
+ * 24-hour throttle is only the SQL condition (the column is NOT NULL).
+ * Never throws.
+ */
+export async function recordAssistantActivity(
+  db: DbSource,
+  userId: string | null | undefined,
+): Promise<void> {
+  if (!userId) return;
+  try {
+    await resolve(db)
+      .update(users)
+      .set({ lastActiveAt: sql`now()` })
+      .where(
+        and(
+          eq(users.id, userId),
+          sql`${users.lastActiveAt} < now() - make_interval(secs => ${ACTIVITY_THROTTLE_MS / 1000})`,
+        ),
+      );
+  } catch (error) {
+    log.warn("auth.last_active_write_failed", {
+      op: "assistant",
+      errorClass: errorClass(error),
+    });
+  }
+}

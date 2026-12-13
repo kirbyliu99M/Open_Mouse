@@ -12,7 +12,14 @@
  *
  * Words come from the site's own copy (`fit-bands.ts`, `results-page.ts`), so
  * the assistant and the results page say the same thing.
+ *
+ * The MCP Apps card fields (spec 5.3, 2026-12-13; candidate) are strings,
+ * null or booleans only, never numbers, because `structuredContent` is read
+ * by the model too: `bandKey`, `image` (absolute URL of the main shell's
+ * photo on a fixed origin), `whyKeys` / `watchOutKeys` (index-aligned
+ * sub-score labels) and the profile's `scanUrl`.
  */
+import mouseMediaFile from "../../data/mouse-media.json";
 import type {
   FitEntry,
   FitResponse,
@@ -24,7 +31,11 @@ import { SUBSCORES } from "../../lib/contracts/fit";
 import type { HandMeasurements } from "../../lib/contracts/measurement";
 import { zhTW as BAND_COPY } from "../../lib/copy/fit-bands";
 import { RESULTS_PAGE_COPY } from "../../lib/copy/results-page";
+import { zhTW as SCREENS_COPY } from "../../lib/copy/results-screens";
+import type { FitBand } from "../../lib/contracts/fit-bands";
 import { bandOf } from "../../lib/fit/bands";
+import { parseMouseMedia, type MouseMedia } from "../../lib/results/mouseMedia";
+import { SITE_URL } from "../../lib/site";
 import {
   NEGATIVE_REASON_CODES,
   POSITIVE_REASON_CODES,
@@ -79,6 +90,8 @@ export function buildHandProfile(
   measurements: HandMeasurements,
   scan: ScanFacts,
   now: Date,
+  /** Origin of the site's links (the card's re-scan button). */
+  siteOrigin: string,
 ) {
   // Calendar days in Taipei, the same calendar as `scannedOn`.
   const days = Math.max(
@@ -105,6 +118,8 @@ export function buildHandProfile(
     },
     typedByHand: scan.calibrationMethod === "manual-entry",
     note: BAND_COPY.provisional,
+    /** For the MCP Apps card's re-scan button (spec 5.3; candidate). */
+    scanUrl: `${siteOrigin}/scan/easy`,
   };
 }
 
@@ -112,21 +127,60 @@ function displayName(brand: string, model: string): string {
   return `${brand} ${model}`;
 }
 
-/** The entry's reason codes, strongest weight first. */
-function codesOf(entry: FitEntry): { code: ReasonCode; weight: number }[] {
+/** The entry's reason codes with their sub-score, strongest weight first. */
+function codesOf(
+  entry: FitEntry,
+): { key: Subscore; code: ReasonCode; weight: number }[] {
   return SUBSCORES.map((k: Subscore) => ({
+    key: k,
     code: entry.subscores[k].reason.code,
     weight: entry.subscores[k].weight,
   })).sort((a, b) => b.weight - a.weight);
 }
 
-function bandWords(entry: FitEntry, scoresHidden: boolean) {
-  if (scoresHidden) return { band: null, meaning: null };
+/**
+ * The short label of a sub-score ("長度", "握寬", "高度與駝峰"…), from the
+ * results page's own copy: the card's left column of a reason row.
+ */
+const SUBSCORE_LABEL_ZH: Record<Subscore, string> = SCREENS_COPY.subscoreLabel;
+
+/**
+ * Where links and card images point. `site` is the route's origin for page
+ * and scan links; `asset` is a FIXED origin (SITE_URL or the OAuth issuer,
+ * never `request.url`, red-team 12) for photos, the same origin the card's
+ * CSP `resourceDomains` lists and its `<img>` check accepts.
+ */
+export interface Origins {
+  site: string;
+  asset: string;
+}
+
+let mediaCache: MouseMedia | null = null;
+
+/**
+ * Absolute URL of a shell's product photo, or null when it has none. Always
+ * the MAIN shell's photo, even when a variant is the one shown (decisions
+ * #15: it always exists). Path from `src/data/mouse-media.json`, which only
+ * holds `/images/mice/<name>.webp` paths (its schema).
+ */
+function photoOf(mainSlug: string, assetOrigin: string): string | null {
+  const media = (mediaCache ??= parseMouseMedia(mouseMediaFile));
+  const entry = Object.hasOwn(media, mainSlug) ? media[mainSlug] : undefined;
+  return entry?.image ? `${assetOrigin}${entry.image}` : null;
+}
+
+function bandWords(
+  entry: FitEntry,
+  scoresHidden: boolean,
+): { band: string | null; meaning: string | null; bandKey: FitBand | null } {
+  if (scoresHidden) return { band: null, meaning: null, bandKey: null };
   const band = bandOf(entry.total);
-  if (!band) return { band: null, meaning: null };
+  if (!band) return { band: null, meaning: null, bandKey: null };
   return {
     band: BAND_COPY.bands[band].label,
     meaning: BAND_COPY.bands[band].meaning,
+    // The card colours the pill by this key, never by the Chinese label.
+    bandKey: band,
   };
 }
 
@@ -135,7 +189,7 @@ const CONNECTIVITY_ZH = { wireless: "無線", wired: "有線" } as const;
 export function presentEntry(
   entry: FitEntry,
   scoresHidden: boolean,
-  siteOrigin: string,
+  origins: Origins,
   /** Show the shell member with this connectivity, when the main one is not. */
   want?: "wired" | "wireless",
 ) {
@@ -154,26 +208,29 @@ export function presentEntry(
   const shown =
     (want && members.find((m) => m.connectivity === want)) || members[0]!;
   const codes = codesOf(entry);
-  const why = codes
+  const whyCodes = codes
     .filter((c) => POSITIVE_REASON_CODES.has(c.code))
-    .slice(0, 2)
-    .map((c) => BAND_COPY.impact[c.code]);
-  const watchOut = codes
+    .slice(0, 2);
+  const watchOutCodes = codes
     .filter((c) => NEGATIVE_REASON_CODES.has(c.code))
-    .slice(0, 1)
-    .map((c) => BAND_COPY.impact[c.code]);
+    .slice(0, 1);
   return {
     name: displayName(entry.mouse.brand, shown.model),
     ...bandWords(entry, scoresHidden),
-    why,
-    watchOut,
+    why: whyCodes.map((c) => BAND_COPY.impact[c.code]),
+    // Index-aligned with `why` / `watchOut`: the sub-score each sentence is
+    // about, for the card's "key | sentence" rows (spec 5.3; candidate).
+    whyKeys: whyCodes.map((c) => SUBSCORE_LABEL_ZH[c.key]),
+    watchOut: watchOutCodes.map((c) => BAND_COPY.impact[c.code]),
+    watchOutKeys: watchOutCodes.map((c) => SUBSCORE_LABEL_ZH[c.key]),
     sameShell: members
       .filter((m) => m !== shown)
       .map((m) => displayName(entry.mouse.brand, m.model)),
     connectivity: shown.connectivity
       ? CONNECTIVITY_ZH[shown.connectivity]
       : null,
-    page: `${siteOrigin}/mice/${encodeURIComponent(shown.slug)}`,
+    page: `${origins.site}/mice/${encodeURIComponent(shown.slug)}`,
+    image: photoOf(entry.mouse.slug, origins.asset),
   };
 }
 
@@ -199,7 +256,10 @@ export function buildRecommendation(
   fit: FitResponse,
   opts: RecommendOptions,
   siteOrigin: string,
+  /** Fixed origin of card photos (see `Origins`). */
+  assetOrigin: string = SITE_URL,
 ) {
+  const origins: Origins = { site: siteOrigin, asset: assetOrigin };
   const scoresHidden = fit.coverage?.lengthOutOfRange === true;
   const limit = Math.min(
     RECOMMEND_MAX_LIMIT,
@@ -208,7 +268,7 @@ export function buildRecommendation(
   const items = fit.results
     .filter((e) => matchesFilters(e, opts))
     .slice(0, limit)
-    .map((e) => presentEntry(e, scoresHidden, siteOrigin, opts.connectivity));
+    .map((e) => presentEntry(e, scoresHidden, origins, opts.connectivity));
   return {
     handType: handTypeLabelZh(fit),
     gripUsed: GRIP_ZH[fit.gripStyle.used],
@@ -392,6 +452,8 @@ export function buildCheckFit(
   fit: FitResponse,
   query: string,
   siteOrigin: string,
+  /** Fixed origin of card photos (see `Origins`). */
+  assetOrigin: string = SITE_URL,
 ) {
   const scoresHidden = fit.coverage?.lengthOutOfRange === true;
   const result = findMouse(fit, query);
@@ -421,7 +483,10 @@ export function buildCheckFit(
     };
   }
   const entry = hit.entry as FitEntry;
-  const shown = presentEntry(entry, scoresHidden, siteOrigin);
+  const shown = presentEntry(entry, scoresHidden, {
+    site: siteOrigin,
+    asset: assetOrigin,
+  });
   const band = scoresHidden ? null : bandOf(entry.total);
   const weak = band === "fair" || band === "poor";
   const alternatives = weak
@@ -438,12 +503,16 @@ export function buildCheckFit(
       ? { sameShellAs: displayName(entry.mouse.brand, entry.mouse.model) }
       : {}),
     band: shown.band,
+    bandKey: shown.bandKey,
     meaning: shown.meaning,
     why: shown.why,
+    whyKeys: shown.whyKeys,
     watchOut: shown.watchOut,
+    watchOutKeys: shown.watchOutKeys,
     alternatives,
     scoresHiddenNote: scoresHidden ? SCORES_HIDDEN_NOTE : null,
     page: shown.page,
+    image: shown.image,
     note: BAND_COPY.provisional,
   };
 }

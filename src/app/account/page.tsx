@@ -12,6 +12,7 @@ import {
   parseSessionId,
 } from "../../server/scans/cookies";
 import { SignedInProfile, SignedOutAnswer } from "./AccountClient";
+import { AssistantsSection, type AssistantsState } from "./AssistantsSection";
 import { mouseNamesFromRows } from "./profile-model";
 import { AuthButton } from "./AuthButton";
 import { LegacyHandKeySweep } from "@/components/results/LegacyHandKeySweep";
@@ -21,6 +22,10 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { accountCopy } from "@/lib/copy/account";
 import { getLocale } from "@/server/i18n/getLocale";
+import { getDb } from "@/db/client";
+import { log } from "@/server/log";
+import { listConnectedAssistants } from "@/server/passport-mcp/oauth/connections";
+import { errorKind, oauthConfigFromEnv } from "@/server/passport-mcp/oauth/env";
 import "./account.css";
 import "./questionnaire.css";
 
@@ -104,11 +109,12 @@ export default async function AccountPage() {
   const repo = createDrizzleAccountRepo();
   // The e-mail and the mouse names are extras: the page still renders, without
   // them, when either read fails.
-  const [scans, email, mouseNames, catalogue] = await Promise.all([
+  const [scans, email, mouseNames, catalogue, assistants] = await Promise.all([
     repo.listScans(userId),
     readAccountEmail(userId).catch(() => null),
     readMouseNames().catch(() => ({}) as Record<string, string>),
     readCatalogueChoices().catch(() => []),
+    readAssistants(userId),
   ]);
 
   return (
@@ -126,6 +132,11 @@ export default async function AccountPage() {
           image: session.user.image ?? null,
         }}
         mouseNames={mouseNames}
+        assistants={
+          assistants === null ? undefined : (
+            <AssistantsSection state={assistants} />
+          )
+        }
         signOut={
           <form
             action={async () => {
@@ -139,6 +150,33 @@ export default async function AccountPage() {
       />
     </main>
   );
+}
+
+/**
+ * The hand-passport connections for 「已連接的 AI 助理」 (spec 3.7; candidate,
+ * 未拍板). null when the OAuth env is not set: the section is not drawn. A
+ * failed read still draws the section, with 「全部中斷連接」, so a person can
+ * always take the access away.
+ */
+async function readAssistants(userId: string): Promise<AssistantsState | null> {
+  if (oauthConfigFromEnv() === null) return null;
+  try {
+    const rows = await listConnectedAssistants(getDb(), userId);
+    return {
+      kind: "ok",
+      rows: rows.map((r) => ({
+        family: r.family,
+        label: r.label,
+        expiresAt: r.expiresAt.toISOString(),
+        connectedAt: r.connectedAt?.toISOString() ?? null,
+      })),
+    };
+  } catch (error) {
+    log.error("passport_oauth.list_connections_failed", {
+      kind: errorKind(error),
+    });
+    return { kind: "error" };
+  }
 }
 
 function InfoIcon() {

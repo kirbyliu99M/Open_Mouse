@@ -1,0 +1,603 @@
+/**
+ * The MCP Apps card (src/server/passport-mcp/card/card-html.ts; spec 5.4,
+ * red-team 10–13; candidate). The shipped script is run in a `node:vm`
+ * context against a tiny fake DOM and a fake host, so the handshake order,
+ * rendering and links are tested as they actually run.
+ */
+import { runInNewContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+import {
+  CARD_PROTOCOL_VERSION,
+  PASSPORT_CARD_URI,
+  buildCardHtml,
+} from "../../src/server/passport-mcp/card/card-html";
+import {
+  buildCheckFit,
+  buildRecommendation,
+} from "../../src/server/passport-mcp/present";
+import {
+  callTool,
+  type PassportDeps,
+} from "../../src/server/passport-mcp/protocol";
+import { makeEntry, makeFit } from "./analysis-fixtures";
+import type { FitEntry } from "../../src/lib/contracts/fit";
+
+const ISSUER = "https://issuer.example";
+
+// ---- a fake DOM just big enough for the card -----------------------------
+
+type Listener = (e: unknown) => void;
+
+class FakeEl {
+  children: FakeEl[] = [];
+  attrs: Record<string, string> = {};
+  style: Record<string, string> = {};
+  className = "";
+  hidden = false;
+  private text = "";
+  private listeners: Record<string, Listener[]> = {};
+  constructor(readonly tagName: string) {}
+  appendChild(c: FakeEl) {
+    this.children.push(c);
+    return c;
+  }
+  get textContent(): string {
+    return this.text + this.children.map((c) => c.textContent).join("");
+  }
+  set textContent(v: string) {
+    this.children = [];
+    this.text = v;
+  }
+  setAttribute(k: string, v: string) {
+    this.attrs[k] = String(v);
+  }
+  getAttribute(k: string) {
+    return this.attrs[k] ?? null;
+  }
+  removeAttribute(k: string) {
+    delete this.attrs[k];
+  }
+  addEventListener(type: string, fn: Listener) {
+    (this.listeners[type] ??= []).push(fn);
+  }
+  dispatch(type: string) {
+    for (const fn of this.listeners[type] ?? []) fn({ type });
+  }
+  getBoundingClientRect() {
+    return { width: 420, height: 100 + 20 * this.all().length };
+  }
+  all(): FakeEl[] {
+    return this.children.flatMap((c) => [c, ...c.all()]);
+  }
+  find(pred: (e: FakeEl) => boolean): FakeEl[] {
+    return this.all().filter(pred);
+  }
+}
+
+interface Msg {
+  jsonrpc: string;
+  id?: number | string;
+  method?: string;
+  params?: Record<string, unknown>;
+  result?: unknown;
+  error?: { code: number };
+}
+
+function scriptOf(html: string): string {
+  const m = /<script>([\s\S]*)<\/script>/.exec(html);
+  if (!m) throw new Error("no script");
+  return m[1]!;
+}
+
+function mountCard(origin = ISSUER) {
+  const posted: Msg[] = [];
+  const parent = {
+    postMessage: (m: Msg, target: string) => {
+      expect(target).toBe("*");
+      posted.push(JSON.parse(JSON.stringify(m)) as Msg);
+    },
+  };
+  const html = new FakeEl("html");
+  const body = new FakeEl("body");
+  html.appendChild(body);
+  const app = new FakeEl("main");
+  const kind = new FakeEl("span");
+  const byId: Record<string, FakeEl> = { app, kind };
+  const messageListeners: Listener[] = [];
+  const window = {
+    parent,
+    addEventListener: (type: string, fn: Listener) => {
+      if (type === "message") messageListeners.push(fn);
+    },
+    matchMedia: () => ({ matches: false }),
+  };
+  const document = {
+    createElement: (t: string) => new FakeEl(t),
+    getElementById: (id: string) => byId[id] ?? null,
+    documentElement: html,
+    body,
+  };
+  runInNewContext(scriptOf(buildCardHtml(origin)), { window, document });
+  const deliver = (data: unknown, source: unknown = parent) => {
+    for (const fn of messageListeners) fn({ source, data });
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  /** Answers the card's ui/initialize request. */
+  const initialize = async (result: Record<string, unknown> = {}) => {
+    const init = posted.find((m) => m.method === "ui/initialize")!;
+    deliver({ jsonrpc: "2.0", id: init.id, result });
+    await tick();
+  };
+  const toolResult = async (params: unknown) => {
+    deliver({
+      jsonrpc: "2.0",
+      method: "ui/notifications/tool-result",
+      params,
+    });
+    await tick();
+  };
+  return { posted, app, kind, html, deliver, tick, initialize, toolResult };
+}
+
+function entry(
+  slug: string,
+  brand: string,
+  model: string,
+  total: number,
+  rank: number,
+): FitEntry {
+  const base = makeEntry();
+  return { ...base, rank, total, mouse: { ...base.mouse, slug, brand, model } };
+}
+
+const fit = makeFit({
+  handType: { size: "medium", grip: "claw", width: "wide" },
+  results: [
+    entry("razer-deathadder-v3-pro", "Razer", "DeathAdder V3 Pro", 90, 1),
+    entry(
+      "logitech-g-pro-x-superlight-2",
+      "Logitech",
+      "G Pro X Superlight 2",
+      80,
+      2,
+    ),
+    entry("zowie-ec2-cw", "Zowie", "EC2-CW", 72, 3),
+    entry("logitech-g703", "Logitech", "G703 Lightspeed", 55, 4),
+  ],
+});
+
+function asToolResult(structuredContent: Record<string, unknown>) {
+  return {
+    content: [{ type: "text", text: JSON.stringify(structuredContent) }],
+    structuredContent,
+    isError: false,
+  };
+}
+
+const imgs = (root: FakeEl) => root.find((e) => e.tagName === "img");
+const buttons = (root: FakeEl) => root.find((e) => e.tagName === "button");
+
+// ---- static checks ---------------------------------------------------------
+
+describe("card HTML", () => {
+  const html = buildCardHtml(ISSUER);
+
+  it("is one small classic page with the handshake and no secrets", () => {
+    expect(html.startsWith("<!DOCTYPE html>")).toBe(true);
+    expect(new TextEncoder().encode(html).length).toBeLessThanOrEqual(
+      12 * 1024,
+    );
+    expect(html).not.toContain('type="module"');
+    expect(html).not.toMatch(/<script[^>]+src=/);
+    expect(html).toContain('"ui/initialize"');
+    expect(html).toContain('"ui/notifications/"');
+    expect(html).toContain('note("initialized")');
+    expect(html).toContain(CARD_PROTOCOL_VERSION);
+    for (const secret of ["Bearer", "pat1", "prt1", "pco1"]) {
+      expect(html).not.toContain(secret);
+    }
+    expect(html).not.toMatch(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+    );
+  });
+
+  it("never writes HTML from data (red-team 13)", () => {
+    for (const sink of [
+      "innerHTML",
+      "outerHTML",
+      "insertAdjacentHTML",
+      "document.write",
+      "eval(",
+      "new Function",
+    ]) {
+      expect(html).not.toContain(sink);
+    }
+  });
+
+  it("embeds only a bare origin; anything else throws", () => {
+    expect(html).toContain(`var O="${ISSUER}"`);
+    for (const bad of [
+      "https://x.example/",
+      "https://x.example/path",
+      'https://x.example"</script>',
+      "javascript:alert(1)",
+      "",
+    ]) {
+      expect(() => buildCardHtml(bad)).toThrow();
+    }
+    expect(PASSPORT_CARD_URI).toMatch(/^ui:\/\/passport\/card-v\d+\.html$/);
+  });
+});
+
+// ---- behaviour ---------------------------------------------------------------
+
+describe("card handshake", () => {
+  it("asks ui/initialize first and sends no size before its result (red-team 11)", async () => {
+    const c = mountCard();
+    await c.tick();
+    expect(c.posted).toHaveLength(1);
+    expect(c.posted[0]).toMatchObject({
+      jsonrpc: "2.0",
+      method: "ui/initialize",
+      params: {
+        protocolVersion: "2026-01-26",
+        appInfo: { name: "palmate-passport-card", version: "2.0.0" },
+        appCapabilities: { availableDisplayModes: ["inline"] },
+      },
+    });
+    expect(typeof c.posted[0]!.id).toBe("number");
+    // A tool result before initialize renders, but still reports no size.
+    await c.toolResult(
+      asToolResult(buildRecommendation(fit, {}, ISSUER, ISSUER)),
+    );
+    expect(c.posted.some((m) => m.method?.includes("size-changed"))).toBe(
+      false,
+    );
+
+    await c.initialize({
+      hostContext: { theme: "dark" },
+      hostCapabilities: {},
+    });
+    const methods = c.posted.map((m) => m.method);
+    expect(methods.slice(0, 3)).toEqual([
+      "ui/initialize",
+      "ui/notifications/initialized",
+      "ui/notifications/size-changed",
+    ]);
+    const size = c.posted[2]!.params as { width: number; height: number };
+    expect(size.height).toBeGreaterThan(0);
+    expect(c.posted[1]!.params).toBeUndefined();
+    expect(c.html.getAttribute("data-theme")).toBe("dark");
+  });
+
+  it("ignores messages that are not from the host window", async () => {
+    const c = mountCard();
+    c.deliver(
+      {
+        jsonrpc: "2.0",
+        method: "ui/notifications/tool-result",
+        params: asToolResult({ url: "https://evil.example", steps: ["x"] }),
+      },
+      { postMessage() {} },
+    );
+    await c.tick();
+    expect(c.app.textContent).toBe("");
+  });
+
+  it("answers ping and resource-teardown with {}, anything else -32601", async () => {
+    const c = mountCard();
+    await c.initialize();
+    c.deliver({ jsonrpc: "2.0", id: 50, method: "ping" });
+    c.deliver({
+      jsonrpc: "2.0",
+      id: 51,
+      method: "ui/resource-teardown",
+      params: {},
+    });
+    c.deliver({ jsonrpc: "2.0", id: 52, method: "tools/call", params: {} });
+    expect(c.posted.find((m) => m.id === 50)).toEqual({
+      jsonrpc: "2.0",
+      id: 50,
+      result: {},
+    });
+    expect(c.posted.find((m) => m.id === 51)).toMatchObject({ result: {} });
+    expect(c.posted.find((m) => m.id === 52)).toMatchObject({
+      error: { code: -32601 },
+    });
+  });
+
+  it("caps its height at the host's containerDimensions.maxHeight: the body scrolls, the size never exceeds it", async () => {
+    const c = mountCard();
+    await c.initialize({
+      hostContext: { containerDimensions: { maxHeight: 520 } },
+    });
+    c.html.children[0]!.appendChild(c.app); // so the fake measures the content
+    await c.toolResult(
+      asToolResult(buildRecommendation(fit, { limit: 5 }, ISSUER, ISSUER)),
+    );
+    const body = c.html.children[0]!;
+    expect(body.style.maxHeight).toBe("520px");
+    expect(body.style.overflowY).toBe("auto");
+    expect(c.html.getAttribute("data-c")).toBeNull();
+    const sizes = c.posted
+      .filter((m) => m.method === "ui/notifications/size-changed")
+      .map((m) => (m.params as { height: number }).height);
+    expect(sizes.length).toBeGreaterThan(0);
+    for (const h of sizes) expect(h).toBeLessThanOrEqual(520);
+    expect(Math.max(...sizes)).toBe(520); // the fake DOM is taller than that
+  });
+
+  it("a small container drops the photo (data-c), a host-context change lifts it, a fixed height counts too", async () => {
+    const c = mountCard();
+    await c.initialize({
+      hostContext: { containerDimensions: { height: 400 } },
+    });
+    expect(c.html.getAttribute("data-c")).toBe("1");
+    expect(c.html.children[0]!.style.maxHeight).toBe("400px");
+    c.deliver({
+      jsonrpc: "2.0",
+      method: "ui/notifications/host-context-changed",
+      params: { containerDimensions: { maxHeight: 900 } },
+    });
+    expect(c.html.getAttribute("data-c")).toBeNull();
+    expect(c.html.children[0]!.style.maxHeight).toBe("900px");
+    c.deliver({
+      jsonrpc: "2.0",
+      method: "ui/notifications/host-context-changed",
+      params: { containerDimensions: {} },
+    });
+    expect(c.html.children[0]!.style.maxHeight).toBe("");
+    expect(c.html.children[0]!.style.overflowY).toBe("");
+  });
+
+  it("applies host-context-changed theme", async () => {
+    const c = mountCard();
+    await c.initialize({ hostContext: { theme: "dark" } });
+    c.deliver({
+      jsonrpc: "2.0",
+      method: "ui/notifications/host-context-changed",
+      params: { theme: "light" },
+    });
+    expect(c.html.getAttribute("data-theme")).toBe("light");
+  });
+});
+
+describe("card rendering", () => {
+  it("renders recommend from structuredContent: names as text, photos from ISSUER/images only", async () => {
+    const c = mountCard();
+    await c.initialize();
+    const sc = buildRecommendation(fit, { limit: 5 }, ISSUER, ISSUER);
+    // Hostile values must stay inert text and never become an image source.
+    const hostile = {
+      ...sc,
+      items: [
+        { ...sc.items[0]!, name: '<img src=x onerror="alert(1)">' },
+        { ...sc.items[1]!, image: "https://evil.example/images/mice/x.webp" },
+        { ...sc.items[2]!, image: `${ISSUER}/images/../api/mcp` },
+        sc.items[3]!,
+      ],
+    };
+    await c.toolResult(asToolResult(hostile));
+    expect(c.kind.textContent).toBe("滑鼠建議");
+    const text = c.app.textContent;
+    expect(text).toContain('<img src=x onerror="alert(1)">');
+    expect(text).toContain("Logitech G Pro X Superlight 2");
+    expect(text).toContain("長度"); // a reason key
+    expect(text).toContain(sc.items[0]!.why[0]!);
+    const sources = imgs(c.app).map((i) => i.getAttribute("src"));
+    expect(sources).toEqual([
+      `${ISSUER}/images/mice/razer-deathadder-v3-pro.webp`,
+    ]);
+    for (const s of sources)
+      expect(s!.startsWith(`${ISSUER}/images/`)).toBe(true);
+    // Band pill coloured by key, not by label.
+    expect(
+      c.app.find((e) => e.className === "pill very_good").length,
+    ).toBeGreaterThan(0);
+    // Compact inline layout: one full card (photo, band, at most two
+    // reasons), the other three as one-line rows; nothing folded away.
+    expect(c.app.find((e) => e.tagName === "details")).toHaveLength(0);
+    expect(c.app.find((e) => e.className === "m")).toHaveLength(1);
+    const lines = c.app.find((e) => e.className === "m c");
+    expect(lines).toHaveLength(3);
+    for (const l of lines) {
+      expect(imgs(l)).toHaveLength(0);
+      expect(l.find((e) => e.tagName === "li")).toHaveLength(0);
+    }
+    expect(c.app.find((e) => e.tagName === "li").length).toBeLessThanOrEqual(2);
+    expect(c.app.find((e) => e.tagName === "h2")).toHaveLength(0);
+  });
+
+  it("a compact row's name opens its page through ui/open-link", async () => {
+    const c = mountCard();
+    await c.initialize({ hostCapabilities: { openLinks: {} } });
+    const sc = buildRecommendation(fit, {}, ISSUER, ISSUER);
+    await c.toolResult(asToolResult(sc));
+    const row = c.app.find((e) => e.className === "m c")[0]!;
+    const button = buttons(row)[0]!;
+    expect(button.textContent).toBe(sc.items[1]!.name);
+    button.dispatch("click");
+    const req = c.posted.find((m) => m.method === "ui/open-link")!;
+    expect(req.params).toEqual({ url: sc.items[1]!.page });
+  });
+
+  it("check_fit shows the one mouse in full: photo, meaning, at most two reasons", async () => {
+    const c = mountCard();
+    await c.initialize();
+    const sc = buildCheckFit(fit, "DeathAdder V3 Pro", ISSUER, ISSUER);
+    await c.toolResult(asToolResult(sc));
+    expect(c.kind.textContent).toBe("合手檢查");
+    expect(imgs(c.app)).toHaveLength(1);
+    expect(c.app.find((e) => e.tagName === "li").length).toBeLessThanOrEqual(2);
+    expect(buttons(c.app).map((b) => b.textContent)).toEqual([
+      "看這支的詳細頁",
+    ]);
+  });
+
+  it("a photo on another origin is dropped even when the card serves SITE_URL", async () => {
+    const c = mountCard("https://palmate.example");
+    await c.initialize();
+    await c.toolResult(
+      asToolResult(buildRecommendation(fit, {}, ISSUER, ISSUER)),
+    );
+    expect(imgs(c.app)).toHaveLength(0);
+  });
+
+  it("render is idempotent: a second result replaces the first", async () => {
+    const c = mountCard();
+    await c.initialize();
+    const d: PassportDeps = {
+      loadHand: async () => null,
+      siteOrigin: ISSUER,
+      assetOrigin: ISSUER,
+    };
+    await c.toolResult(
+      asToolResult(buildRecommendation(fit, {}, ISSUER, ISSUER)),
+    );
+    const scan = await callTool("start_scan", {}, d);
+    await c.toolResult(scan);
+    expect(c.kind.textContent).toBe("手型掃描");
+    // Pencil AU-5: sign in with the same Google account first, above the steps.
+    const signIn = c.app.find((e) => e.className === "si")[0]!;
+    expect(signIn.textContent).toContain("同一個 Google 帳號登入");
+    expect(c.app.all().indexOf(signIn)).toBeLessThan(
+      c.app.all().indexOf(c.app.find((e) => e.tagName === "ol")[0]!),
+    );
+    expect(c.app.textContent).not.toContain("Razer");
+    expect(c.app.find((e) => e.tagName === "h2")).toHaveLength(1);
+    expect(c.app.find((e) => e.tagName === "li")).toHaveLength(3);
+  });
+
+  it("no structured content, or an error, falls back to the text", async () => {
+    const c = mountCard();
+    await c.initialize();
+    await c.toolResult({ content: [{ type: "text", text: "純文字退路" }] });
+    expect(c.app.textContent).toBe("純文字退路");
+    await c.toolResult({
+      content: [{ type: "text", text: "暫時讀不到手型資料，請稍後再試。" }],
+      structuredContent: { error: "暫時讀不到手型資料，請稍後再試。" },
+      isError: true,
+    });
+    expect(c.app.textContent).toBe("暫時讀不到手型資料，請稍後再試。");
+  });
+
+  it("renders the hand profile and the no-profile scan prompt", async () => {
+    const c = mountCard();
+    await c.initialize();
+    await c.toolResult(
+      asToolResult({
+        hasProfile: true,
+        scannedOn: "2026-12-01",
+        daysSinceScan: 12,
+        suggestRescan: false,
+        hand: "右手",
+        handType: "中型滑鼠・抓握・寬身",
+        grip: { used: "抓握", source: "依手型推估" },
+        measurementsMm: { handLength: 190, palmWidth: 89 },
+        typedByHand: false,
+        note: "估算",
+        scanUrl: `${ISSUER}/scan/easy`,
+      }),
+    );
+    expect(c.kind.textContent).toBe("手型護照");
+    expect(c.app.textContent).toContain("190 mm");
+    expect(c.app.textContent).toContain("中型滑鼠・抓握・寬身");
+    expect(buttons(c.app).map((b) => b.textContent)).toEqual(["重新掃描"]);
+
+    await c.toolResult(
+      asToolResult({
+        hasProfile: false,
+        message: "還沒有手型掃描紀錄。",
+        scan: { url: `${ISSUER}/scan/easy`, steps: ["一", "二"], note: "n" },
+      }),
+    );
+    expect(c.app.textContent).toContain("還沒有手型掃描紀錄。");
+    expect(buttons(c.app).map((b) => [b.textContent, b.className])).toEqual([
+      ["開始掃描", "btn"],
+    ]);
+  });
+
+  it("tool-cancelled shows a neutral state", async () => {
+    const c = mountCard();
+    await c.initialize();
+    c.deliver({
+      jsonrpc: "2.0",
+      method: "ui/notifications/tool-cancelled",
+      params: {},
+    });
+    expect(c.app.textContent).toBe("這次沒有完成。");
+  });
+});
+
+describe("card links (red-team 10)", () => {
+  const scanResult = asToolResult({
+    url: `${ISSUER}/scan/easy`,
+    steps: ["一"],
+    note: "n",
+  });
+  const fallbackOf = (c: ReturnType<typeof mountCard>) =>
+    c.app.find((e) => e.className === "url")[0]!;
+
+  it("opens through ui/open-link when the host can", async () => {
+    const c = mountCard();
+    await c.initialize({ hostCapabilities: { openLinks: {} } });
+    await c.toolResult(scanResult);
+    buttons(c.app)[0]!.dispatch("click");
+    const req = c.posted.find((m) => m.method === "ui/open-link")!;
+    expect(req.params).toEqual({ url: `${ISSUER}/scan/easy` });
+    c.deliver({ jsonrpc: "2.0", id: req.id, result: {} });
+    await c.tick();
+    // Shown all along (red-team 10), without the copy hint when it opened.
+    expect(fallbackOf(c).hidden).toBe(false);
+    expect(fallbackOf(c).textContent).toBe(`${ISSUER}/scan/easy`);
+  });
+
+  it("shows every link's URL as text before anything is clicked (red-team 10)", async () => {
+    const c = mountCard();
+    await c.initialize({ hostCapabilities: { openLinks: {} } });
+    await c.toolResult(scanResult);
+    expect(fallbackOf(c).hidden).toBe(false);
+    expect(fallbackOf(c).textContent).toBe(`${ISSUER}/scan/easy`);
+    expect(c.posted.some((m) => m.method === "ui/open-link")).toBe(false);
+
+    const sc = buildRecommendation(fit, {}, ISSUER, ISSUER);
+    await c.toolResult(asToolResult(sc));
+    const urls = c.app
+      .find((e) => e.className === "url")
+      .map((e) => [e.textContent, e.hidden]);
+    expect(urls).toEqual(sc.items.map((m) => [m.page, false]));
+    expect(urls).toHaveLength(buttons(c.app).length);
+  });
+
+  it("shows the URL as text when the user cancels the host's confirmation", async () => {
+    const c = mountCard();
+    await c.initialize({ hostCapabilities: { openLinks: {} } });
+    await c.toolResult(scanResult);
+    buttons(c.app)[0]!.dispatch("click");
+    const req = c.posted.find((m) => m.method === "ui/open-link")!;
+    c.deliver({ jsonrpc: "2.0", id: req.id, result: { isError: true } });
+    await c.tick();
+    expect(fallbackOf(c).hidden).toBe(false);
+    expect(fallbackOf(c).textContent).toContain(`${ISSUER}/scan/easy`);
+    expect(fallbackOf(c).textContent).toContain("請複製這個網址");
+  });
+
+  it("shows the URL at once, with no request, when the host cannot open links", async () => {
+    const c = mountCard();
+    await c.initialize({ hostCapabilities: {} });
+    await c.toolResult(scanResult);
+    buttons(c.app)[0]!.dispatch("click");
+    expect(c.posted.some((m) => m.method === "ui/open-link")).toBe(false);
+    expect(fallbackOf(c).hidden).toBe(false);
+    expect(fallbackOf(c).textContent).toContain(`${ISSUER}/scan/easy`);
+  });
+
+  it("a non-http link gets no button", async () => {
+    const c = mountCard();
+    await c.initialize({ hostCapabilities: { openLinks: {} } });
+    await c.toolResult(
+      asToolResult({ url: "javascript:alert(1)", steps: ["一"] }),
+    );
+    expect(buttons(c.app)).toHaveLength(0);
+  });
+});

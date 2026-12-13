@@ -92,6 +92,11 @@ export interface AccountViewProps {
   mouseNames?: Record<string, string>;
   /** The sign-out form (a server action), drawn at the bottom. */
   signOut?: ReactNode;
+  /**
+   * 「已連接的 AI 助理」 (`AssistantsSection`, candidate), drawn between 我的滑鼠
+   * and 資料; left out when the hand-passport OAuth is not set up.
+   */
+  assistants?: ReactNode;
   /** Saves for the nickname and avatar sheets; without it they open "not wired". */
   editing?: ProfileEditing;
   handlers?: ProfileHandlers;
@@ -168,6 +173,7 @@ export function AccountView({
   profile = { name: null, email: null, image: null },
   mouseNames = {},
   signOut,
+  assistants,
   editing,
   handlers = {},
   initialAnswers = { kind: "loading" },
@@ -373,6 +379,8 @@ export function AccountView({
           reload();
         }}
       />
+
+      {assistants}
 
       <Section title={copy.dataHeading}>
         <ul className="profile-rows">

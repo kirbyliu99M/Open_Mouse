@@ -117,6 +117,29 @@ export interface AccountCopy {
   /** The value of a 其他回答 row that has no answer yet (candidate). */
   notFilled: string;
 
+  // 已連接的 AI 助理 (spec 3.7 and 7.3, Pencil AU-6). Every string is a
+  // CANDIDATE (草稿，未拍板, 2026-12-13) until Kirby has read it.
+  assistantsHeading: string;
+  /** Under the heading when there is something to disconnect (Pencil AU-6). */
+  assistantsIntro: string;
+  /** A row's name when the accepted clients name more than one product. */
+  assistantFallbackName: string;
+  /** Under a row's name; `date` is already formatted ("12/13"). Pencil AU-6 連接時間. */
+  assistantConnectedOn: (date: string) => string;
+  /** Under a row's name when the connection time is unknown; `date` is the expiry ("12/28"). */
+  assistantActiveUntil: (date: string) => string;
+  disconnect: string;
+  disconnecting: string;
+  /** Shown when there is more than one connection, or the list could not be read. */
+  disconnectAll: string;
+  /** A row button's accessible name: which connection it ends; `meta` is the row's date line. */
+  disconnectLabel: (name: string, meta: string) => string;
+  assistantsEmpty: string;
+  assistantsReadError: string;
+  disconnectError: string;
+  /** Fine print: signing out of the site leaves the assistant connected. */
+  assistantsSignOutNote: string;
+
   // 資料.
   dataHeading: string;
   preparingExport: string;
@@ -231,6 +254,23 @@ export const zhTW: AccountCopy = {
   feedbackNote: "文字意見僅供維護者查看，不會公開。",
   notFilled: "未填",
 
+  // CANDIDATE (草稿，未拍板, 2026-12-13): 已連接的 AI 助理.
+  assistantsHeading: "已連接的 AI 助理",
+  assistantsIntro:
+    "這些助理可以讀取你的手型和合手結果。中斷後，助理就讀不到了。",
+  assistantFallbackName: "AI 助理",
+  assistantConnectedOn: (date) => `${date} 連接`,
+  assistantActiveUntil: (date) => `有效到 ${date}`,
+  disconnect: "中斷連接",
+  disconnecting: "中斷中…",
+  disconnectAll: "全部中斷連接",
+  disconnectLabel: (name, meta) => `中斷 ${name} 的連接（${meta}）`,
+  assistantsEmpty: "沒有連接中的 AI 助理。",
+  assistantsReadError: "暫時讀不到連接狀態，但仍然可以全部中斷連接。",
+  disconnectError: "無法中斷連接，請檢查網路連線後再試一次。",
+  assistantsSignOutNote:
+    "登出網站不會中斷 AI 助理的連接。要停止讓它讀取你的手型資料，請按「中斷連接」。在助理那邊移除連接的話，這裡會列到它過期為止。",
+
   dataHeading: "資料",
   preparingExport: "正在準備匯出…",
   exportMyData: "匯出我的資料",
@@ -256,8 +296,12 @@ export const zhTW: AccountCopy = {
   // Touchpoint 2026-11-08, CANDIDATE (未拍板): the delete also removes each
   // scan's value-matching unnamed copy (src/server/scans/hand-sample-delete.ts);
   // a sent photo is not in the account and has its own deletion code.
+  // CANDIDATE (草稿，未拍板, 2026-12-13, Pencil AU-6): measurements,
+  // questionnaire and every AI-assistant connection go together
+  // (deleteAllScans in src/server/account/drizzle-repo.ts deletes the survey
+  // rows, result feedback and the `mcp-rt` grant rows with the account).
   deleteBody: (n) =>
-    `這會永久刪除${n > 0 ? `你全部 ${n} 筆掃描紀錄、與它們數值相符的不記名副本，以及` : ""}你的帳號（包含來自 Google 的電子郵件地址和姓名），並將你登出。你傳送過的照片不在帳號裡，要用刪除碼另外刪除。這個動作無法復原。`,
+    `這會永久刪除${n > 0 ? `你全部 ${n} 筆掃描紀錄、與它們數值相符的不記名副本、` : ""}你的問卷回答、所有 AI 助理的連接，以及你的帳號（包含來自 Google 的電子郵件地址和姓名），並將你登出。你傳送過的照片不在帳號裡，要用刪除碼另外刪除。這個動作無法復原。`,
   deleteError: "無法刪除，請檢查網路連線後再試一次。",
   deleting: "刪除中…",
 };
@@ -348,6 +392,24 @@ export const en: AccountCopy = {
     "Your comment is read by the maintainers only and is never public.",
   notFilled: "Not filled in",
 
+  // CANDIDATE (draft, 未拍板, 2026-12-13): connected AI assistants.
+  assistantsHeading: "Connected AI assistants",
+  assistantsIntro:
+    "These assistants can read your hand shape and fit results. Once you disconnect, they can't.",
+  assistantFallbackName: "AI assistant",
+  assistantConnectedOn: (date) => `Connected ${date}`,
+  assistantActiveUntil: (date) => `Active until ${date}`,
+  disconnect: "Disconnect",
+  disconnecting: "Disconnecting…",
+  disconnectAll: "Disconnect all",
+  disconnectLabel: (name, meta) => `Disconnect ${name} (${meta})`,
+  assistantsEmpty: "No AI assistant is connected.",
+  assistantsReadError:
+    "Couldn't read your connections right now. You can still disconnect them all.",
+  disconnectError: "Couldn't disconnect — check your connection and try again.",
+  assistantsSignOutNote:
+    "Signing out of this site does not disconnect an AI assistant. To stop it reading your hand data, tap Disconnect. If you remove the connection in the assistant instead, it stays listed here until it expires.",
+
   dataHeading: "Data",
   preparingExport: "Preparing export…",
   exportMyData: "Export my data",
@@ -371,7 +433,7 @@ export const en: AccountCopy = {
 
   deleteTitle: "Delete everything?",
   deleteBody: (n) =>
-    `This permanently deletes ${n > 0 ? `all ${n} of your scans, the unnamed copies whose values match them, and ` : ""}your account, including the email address and name from Google, and signs you out. Photos you sent are not in your account; delete them with their deletion code. This can't be undone.`,
+    `This permanently deletes ${n > 0 ? `all ${n} of your scans, the unnamed copies whose values match them, ` : ""}your questionnaire answers, every AI assistant connection, and your account, including the email address and name from Google, and signs you out. Photos you sent are not in your account; delete them with their deletion code. This can't be undone.`,
   deleteError: "Couldn't delete — check your connection and try again.",
   deleting: "Deleting…",
 };

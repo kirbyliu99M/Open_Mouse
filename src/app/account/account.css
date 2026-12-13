@@ -394,6 +394,20 @@
 .profile-danger {
   color: #ff9d90;
 }
+/* 已連接的 AI 助理 (Pencil AU-6, candidate): icon, name and date, then the
+   red text button at the row's end with a 44 px tap target. */
+.profile-assistant-icon {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+.profile-assistant-disconnect {
+  flex: 0 0 auto;
+  min-height: 2.75rem;
+  padding: 0 0 0 0.75rem;
+  border: 0;
+  background: transparent;
+  font-size: 0.9375rem;
+}
 .profile-add {
   gap: 0.5rem;
   font-weight: 600;

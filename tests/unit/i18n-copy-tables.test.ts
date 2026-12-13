@@ -36,6 +36,7 @@ const EXPECTED_MODULES = [
   "mice-page.ts",
   "mouse-pages.ts",
   "nav.ts",
+  "oauth.ts",
   "page-meta.ts",
   "paper-adjust.ts",
   "paper-stage.ts",

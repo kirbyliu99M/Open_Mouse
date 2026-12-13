@@ -8,9 +8,11 @@ import {
   resultFeedback,
   surveyContributions,
   users,
+  verificationTokens,
 } from "../../db/schema";
 import { parallaxCorrectedOf } from "../../lib/fit/fit-scale";
 import { deleteMatchingSamples } from "../scans/hand-sample-delete";
+import { mcpRowsOfUser } from "../passport-mcp/oauth/user-rows";
 import type { AccountRepo, AccountScan } from "./repo";
 
 /** The real `AccountRepo`, over the Neon HTTP driver. */
@@ -106,6 +108,14 @@ export function createDrizzleAccountRepo(db = getDb()): AccountRepo {
         deleteMatchingSamples(db, eq(scanSessions.userId, userId)),
         db.delete(scanSessions).where(eq(scanSessions.userId, userId)),
         db.delete(users).where(eq(users.id, userId)),
+        // The AI-assistant connections (hand-passport OAuth, spec 3.9,
+        // candidate): codes and grants live in `verification_tokens`, which
+        // has no foreign key to users, so they are deleted by name here.
+        // AFTER the users row (hardening 2026-12-13): a code redemption or
+        // refresh key-share-locks the user row, so it either finished before
+        // the users delete (and this later statement sees its row) or it
+        // waits and then finds no user and writes nothing.
+        db.delete(verificationTokens).where(mcpRowsOfUser(userId)),
       ]);
       return owned.length;
     },

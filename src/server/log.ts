@@ -165,7 +165,26 @@ export const KEY_RULES: readonly KeyRule[] = [
       )(key) ||
       has(new Set(["auth", "jwt", "dsn", "databaseurl", "dburl", "connstr"]))(
         key,
-      ),
+      ) ||
+      // Hand-passport OAuth (spec 3.10, candidate): PKCE verifier and
+      // challenge, the consent ticket, `state`, the client id and the one-time
+      // code under its OAuth names. A bare `code` is NOT listed: it already
+      // carries Postgres error codes (analysis.cache_failed), and a code's
+      // value is caught by the `passport-oauth-token` string rule anyway.
+      has(
+        new Set([
+          "codeverifier",
+          "verifier",
+          "codechallenge",
+          "challenge",
+          "ticket",
+          "state",
+          "clientid",
+          "authcode",
+          "oauthcode",
+          "authorizationcode",
+        ]),
+      )(key),
   },
   {
     category: "email",
@@ -281,6 +300,13 @@ export const STRING_RULES: readonly StringRule[] = [
   {
     name: "jwt",
     pattern: /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/g,
+    replace: "[redacted-token]",
+  },
+  {
+    // Hand-passport OAuth sealed tokens (codes, tickets, access and refresh
+    // tokens, DCR client ids): `<type>.<kid>.<base64url>`, candidate.
+    name: "passport-oauth-token",
+    pattern: /\bp(?:cl|ct|co|at|rt)1\.[a-z0-9]{1,16}\.[A-Za-z0-9_-]+/g,
     replace: "[redacted-token]",
   },
   {

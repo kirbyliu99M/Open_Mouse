@@ -16,8 +16,12 @@ import {
   SCORES_HIDDEN_NOTE,
 } from "../../src/server/passport-mcp/present";
 import {
+  CARD_RESOURCE,
   LATEST_PROTOCOL_VERSION,
+  RESOURCE_NOT_FOUND,
+  SCAN_SIGN_IN_FIRST,
   TOOLS,
+  assetOriginOf,
   callTool,
   handleMcpPost,
   handleMessage,
@@ -26,12 +30,19 @@ import {
   type PassportDeps,
 } from "../../src/server/passport-mcp/protocol";
 import { handlePassportRequest } from "../../src/server/passport-mcp/handler";
+import {
+  PASSPORT_CARD_MIME,
+  PASSPORT_CARD_URI,
+} from "../../src/server/passport-mcp/card/card-html";
+import { SITE_URL } from "../../src/lib/site";
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
 import type { FitEntry } from "../../src/lib/contracts/fit";
 
 const SECRET = "x".repeat(40);
 const USER = "user-kirby";
 const ORIGIN = "https://preview.example";
+/** The fixed card-image origin (red-team 12), distinct from the link origin. */
+const ASSET = "https://issuer.example";
 
 function entry(
   slug: string,
@@ -155,6 +166,7 @@ describe("present", () => {
       record.measurements,
       record.scan,
       new Date("2026-12-13T04:00:00Z"),
+      ORIGIN,
     );
     expect(p.handType).toBe("中型滑鼠・抓握・寬身");
     expect(p.measurementsMm).toEqual({ handLength: 190, palmWidth: 89 });
@@ -162,6 +174,7 @@ describe("present", () => {
     expect(p.daysSinceScan).toBe(12);
     expect(p.suggestRescan).toBe(false);
     expect(p.typedByHand).toBe(false);
+    expect(p.scanUrl).toBe(`${ORIGIN}/scan/easy`);
   });
 
   it("profile: flags an old scan", () => {
@@ -170,6 +183,7 @@ describe("present", () => {
       record.measurements,
       record.scan,
       new Date("2027-07-01T00:00:00Z"),
+      ORIGIN,
     );
     expect(p.suggestRescan).toBe(true);
   });
@@ -322,6 +336,7 @@ describe("present", () => {
       record.measurements,
       { scannedAt: new Date("2026-12-12T15:00:00Z"), calibrationMethod: null },
       new Date("2026-12-13T00:00:00Z"),
+      ORIGIN,
     );
     expect(p.scannedOn).toBe("2026-12-12");
     expect(p.daysSinceScan).toBe(1);
@@ -349,6 +364,90 @@ describe("present", () => {
       status: "ranked",
       band: "勉強可用",
       alternatives: ["Razer DeathAdder V3 Pro"],
+    });
+    expect(numbersIn(c)).toEqual([]);
+  });
+
+  it("card fields: bandKey, image, whyKeys and watchOutKeys, all without numbers", () => {
+    const r = buildRecommendation(record.fit, { limit: 5 }, ORIGIN, ASSET);
+    const [first, second, third, fourth] = r.items;
+    expect(first!.bandKey).toBe("very_good");
+    expect(fourth!.bandKey).toBe("fair");
+    // Main shell photo from src/data/mouse-media.json, on the FIXED origin.
+    expect(first!.image).toBe(
+      `${ASSET}/images/mice/razer-deathadder-v3-pro.webp`,
+    );
+    expect(second!.image).toBe(
+      `${ASSET}/images/mice/logitech-g-pro-x-superlight-2.webp`,
+    );
+    expect(third!.image).toBeNull(); // no photo in the media file
+    for (const i of r.items) {
+      expect(i.whyKeys).toHaveLength(i.why.length);
+      expect(i.watchOutKeys).toHaveLength(i.watchOut.length);
+      expect(i.page.startsWith(ORIGIN)).toBe(true);
+    }
+    // The fixture's reasons: length and grip width are the positive ones,
+    // front flare the one to watch.
+    expect(first!.whyKeys).toEqual(["長度", "握寬"]);
+    expect(first!.watchOutKeys).toEqual(["前端外擴"]);
+    expect(numbersIn(r)).toEqual([]);
+    // Without an asset origin, photos use the fixed SITE_URL, never a request origin.
+    expect(buildRecommendation(record.fit, {}, ORIGIN).items[0]!.image).toBe(
+      `${SITE_URL}/images/mice/razer-deathadder-v3-pro.webp`,
+    );
+  });
+
+  it("card fields: a shown variant keeps the main shell's photo; hidden scores have no bandKey", () => {
+    const f = makeFit({
+      results: [
+        entry("razer-deathadder-v3-pro", "Razer", "DeathAdder V3 Pro", 90, {
+          mouse: {
+            ...makeEntry().mouse,
+            slug: "razer-deathadder-v3-pro",
+            brand: "Razer",
+            model: "DeathAdder V3 Pro",
+            connectivity: "wireless",
+          },
+          variants: [
+            {
+              slug: "razer-deathadder-v3",
+              model: "DeathAdder V3",
+              weightG: 59,
+              connectivity: "wired",
+            },
+          ],
+        }),
+      ],
+      coverage: {
+        lengthOutOfRange: true,
+        direction: "above",
+        usedGripLengthTargetMm: 140,
+        catalogueLengthRangeMm: [100, 130],
+      },
+    });
+    const item = buildRecommendation(
+      f,
+      { connectivity: "wired" },
+      ORIGIN,
+      ASSET,
+    ).items[0]!;
+    expect(item.name).toBe("Razer DeathAdder V3");
+    expect(item.image).toBe(
+      `${ASSET}/images/mice/razer-deathadder-v3-pro.webp`,
+    );
+    expect(item.bandKey).toBeNull();
+    expect(item.band).toBeNull();
+  });
+
+  it("check_fit carries the same card fields, without numbers", () => {
+    const c = buildCheckFit(record.fit, "DeathAdder V3 Pro", ORIGIN, ASSET);
+    expect(c).toMatchObject({
+      found: true,
+      status: "ranked",
+      bandKey: "very_good",
+      image: `${ASSET}/images/mice/razer-deathadder-v3-pro.webp`,
+      whyKeys: ["長度", "握寬"],
+      watchOutKeys: ["前端外擴"],
     });
     expect(numbersIn(c)).toEqual([]);
   });
@@ -386,9 +485,89 @@ describe("tools", () => {
       expect(r.isError).toBe(false);
       expect(r.structuredContent).toMatchObject({
         hasProfile: false,
-        scan: { url: `${ORIGIN}/scan/easy` },
+        scan: {
+          url: `${ORIGIN}/scan/easy`,
+          signInFirst: true,
+          signIn: SCAN_SIGN_IN_FIRST,
+        },
       });
     }
+  });
+
+  it("start_scan says to sign in with the same Google account first (Pencil AU-5), in text, fields and steps", async () => {
+    const r = await callTool("start_scan", {}, deps(null));
+    expect(r.isError).toBe(false);
+    const sc = r.structuredContent as {
+      url: string;
+      signInFirst: boolean;
+      signIn: string;
+      signInUrl: string;
+      steps: string[];
+    };
+    expect(sc.url).toBe(`${ORIGIN}/scan/easy`);
+    expect(sc.signInFirst).toBe(true);
+    expect(sc.signIn).toContain("同一個 Google 帳號登入 Palmate");
+    // /scan/easy has no sign-in entry: the sign-in page is 「我的檔案」.
+    expect(sc.signInUrl).toBe(`${ORIGIN}/account`);
+    expect(sc.steps[0]).toContain("「我的檔案」");
+    expect(sc.steps[0]).toContain("同一個 Google 帳號登入");
+    expect(r.content[0]!.text).toContain("同一個 Google 帳號登入");
+    // Hard rule 2: the new fields carry no numbers.
+    expect(numbersIn(sc)).toEqual([]);
+    const tool = TOOLS.find((t) => t.name === "start_scan")!;
+    expect(tool.description).toContain("同一個 Google 帳號登入");
+  });
+
+  // Review 2026-12-13: every key the tools send about the person must be on
+  // the consent list (oauth.ts canRead) and in privacy 三.9. Adding a key here
+  // means updating both, then this list.
+  it("tool output keys are the reviewed set (consent list and privacy 三.9 cover them)", async () => {
+    const profile = (await callTool("get_hand_profile", {}, deps()))
+      .structuredContent;
+    expect(Object.keys(profile).sort()).toEqual(
+      [
+        "daysSinceScan",
+        "grip",
+        "hand",
+        "handType",
+        "hasProfile",
+        "measurementsMm",
+        "note",
+        "scanUrl",
+        "scannedOn",
+        "suggestRescan",
+        "typedByHand",
+      ].sort(),
+    );
+    const rec = (await callTool("recommend", {}, deps())).structuredContent as {
+      items: Record<string, unknown>[];
+    };
+    expect(Object.keys(rec).sort()).toEqual(
+      [
+        "gripUsed",
+        "handType",
+        "items",
+        "note",
+        "reminder",
+        "scoresHiddenNote",
+      ].sort(),
+    );
+    expect(Object.keys(rec.items[0]!).sort()).toEqual(
+      [
+        "band",
+        "bandKey",
+        "connectivity",
+        "image",
+        "meaning",
+        "name",
+        "page",
+        "sameShell",
+        "watchOut",
+        "watchOutKeys",
+        "why",
+        "whyKeys",
+      ].sort(),
+    );
   });
 
   it("passes the grip to the loader", async () => {
@@ -483,7 +662,7 @@ describe("protocol", () => {
     expect(await note.text()).toBe("");
     expect(
       await handleMessage(
-        { jsonrpc: "2.0", id: 2, method: "resources/list" },
+        { jsonrpc: "2.0", id: 2, method: "prompts/list" },
         deps(),
       ),
     ).toMatchObject({ error: { code: -32601 } });
@@ -547,7 +726,7 @@ describe("protocol", () => {
         body: JSON.stringify({
           jsonrpc: "2.0",
           id: 3,
-          method: "resources/list",
+          method: "prompts/list",
         }),
       }),
       deps(),
@@ -574,6 +753,128 @@ describe("protocol", () => {
     expect(JSON.parse(body.result.content[0].text)).toEqual(
       body.result.structuredContent,
     );
+  });
+});
+
+describe("MCP Apps card (protocol)", () => {
+  const rpc = (method: string, params?: Record<string, unknown>) =>
+    handleMessage({ jsonrpc: "2.0", id: 1, method, params }, deps());
+
+  it("initialize declares tools and resources", async () => {
+    expect(await rpc("initialize", {})).toMatchObject({
+      result: {
+        capabilities: {
+          tools: { listChanged: false },
+          resources: { listChanged: false },
+        },
+      },
+    });
+  });
+
+  it("four tools point at the card (new and flat keys); report_outcome does not", () => {
+    const withCard = TOOLS.filter((t) => "_meta" in t).map((t) => t.name);
+    expect(withCard).toEqual([
+      "get_hand_profile",
+      "recommend",
+      "check_fit",
+      "start_scan",
+    ]);
+    for (const t of TOOLS) {
+      if (!("_meta" in t)) continue;
+      expect(t._meta).toEqual({
+        ui: { resourceUri: PASSPORT_CARD_URI, visibility: ["model", "app"] },
+        "ui/resourceUri": PASSPORT_CARD_URI,
+      });
+    }
+  });
+
+  it("resources/list and resources/templates/list", async () => {
+    expect(await rpc("resources/list")).toMatchObject({
+      result: {
+        resources: [
+          {
+            uri: PASSPORT_CARD_URI,
+            name: "passport_card",
+            mimeType: "text/html;profile=mcp-app",
+          },
+        ],
+      },
+    });
+    expect(CARD_RESOURCE.mimeType).toBe(PASSPORT_CARD_MIME);
+    expect(await rpc("resources/templates/list")).toMatchObject({
+      result: { resourceTemplates: [] },
+    });
+  });
+
+  it("resources/read: mcp-app HTML with the fixed origin in resourceDomains", async () => {
+    const read = async (d: PassportDeps) =>
+      (await handleMessage(
+        {
+          jsonrpc: "2.0",
+          id: 4,
+          method: "resources/read",
+          params: { uri: PASSPORT_CARD_URI },
+        },
+        d,
+      )) as {
+        result: {
+          contents: {
+            uri: string;
+            mimeType: string;
+            text: string;
+            _meta: {
+              ui: {
+                csp: { resourceDomains: string[] };
+                prefersBorder: boolean;
+              };
+            };
+          }[];
+        };
+      };
+    const withIssuer = await read({ ...deps(), assetOrigin: ASSET });
+    const item = withIssuer.result.contents[0]!;
+    expect(item.uri).toBe(PASSPORT_CARD_URI);
+    expect(item.mimeType).toBe("text/html;profile=mcp-app");
+    expect(item.text.startsWith("<!DOCTYPE html>")).toBe(true);
+    expect(item._meta.ui.csp.resourceDomains).toEqual([ASSET]);
+    expect(item._meta.ui.prefersBorder).toBe(false);
+    expect(item.text).toContain(JSON.stringify(`${ASSET}`));
+    // Legacy route (no assetOrigin): SITE_URL, never the request's origin.
+    const legacy = await read(deps());
+    expect(legacy.result.contents[0]!._meta.ui.csp.resourceDomains).toEqual([
+      SITE_URL,
+    ]);
+    expect(legacy.result.contents[0]!.text).not.toContain(ORIGIN);
+    expect(assetOriginOf({})).toBe(SITE_URL);
+  });
+
+  it("resources/read: unknown uri is -32002, missing uri -32602", async () => {
+    expect(
+      await rpc("resources/read", { uri: "ui://passport/other.html" }),
+    ).toMatchObject({ error: { code: RESOURCE_NOT_FOUND } });
+    expect(RESOURCE_NOT_FOUND).toBe(-32002);
+    expect(await rpc("resources/read", {})).toMatchObject({
+      error: { code: -32602 },
+    });
+  });
+
+  it("tool results keep their text fallback next to structured content", async () => {
+    const r = await callTool(
+      "recommend",
+      {},
+      { ...deps(), assetOrigin: ASSET },
+    );
+    expect(r.content[0]!.type).toBe("text");
+    expect(JSON.parse(r.content[0]!.text)).toEqual(r.structuredContent);
+    const items = (r.structuredContent as { items: { image: string | null }[] })
+      .items;
+    expect(items[0]!.image).toBe(
+      `${ASSET}/images/mice/razer-deathadder-v3-pro.webp`,
+    );
+    const p = await callTool("get_hand_profile", {}, deps());
+    expect(p.structuredContent).toMatchObject({
+      scanUrl: `${ORIGIN}/scan/easy`,
+    });
   });
 });
 

@@ -64,7 +64,12 @@ describe("robots.txt", () => {
     const r = robots();
     expect(r.sitemap).toBe(`${SITE_URL}/sitemap.xml`);
     const rule = Array.isArray(r.rules) ? r.rules[0] : r.rules;
-    expect(rule.disallow).toEqual(["/api/", "/ingest/", "/monitoring"]);
+    expect(rule.disallow).toEqual([
+      "/api/",
+      "/ingest/",
+      "/monitoring",
+      "/oauth/",
+    ]);
     // A private page must stay crawlable so its noindex is read.
     for (const path of ["/results", "/l/", "/account"]) {
       expect(JSON.stringify(rule.disallow)).not.toContain(path);

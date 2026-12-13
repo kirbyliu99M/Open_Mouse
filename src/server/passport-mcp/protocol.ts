@@ -2,7 +2,16 @@
  * The hand-passport MCP server (2026-12-13, candidate, 未拍板): Streamable
  * HTTP, stateless, answering every POST with one JSON body (no SSE stream, no
  * session id). Enough of MCP for a claude.ai custom connector: `initialize`,
- * `ping`, `tools/list`, `tools/call`, and notifications (202, no body).
+ * `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`,
+ * `resources/templates/list`, and notifications (202, no body).
+ *
+ * MCP Apps (spec 5.2, `io.modelcontextprotocol/ui` 2026-01-26; candidate):
+ * four tools point at one card resource (`./card/card-html.ts`) through
+ * `_meta.ui.resourceUri`. Known gap with the spec's "Servers SHOULD check
+ * client capabilities": this server is stateless and does not remember what
+ * the client declared at `initialize`, so `_meta.ui` is ALWAYS attached. A
+ * host without MCP Apps ignores it ("tool behaves as standard tool"), and
+ * every tool keeps its full text `content` as the fallback.
  *
  * Pure apart from the injected `loadHand`, so the protocol and every tool can
  * be tested without a database. Identity is decided before this runs (the
@@ -11,6 +20,12 @@
 import { z } from "zod";
 import { GRIP_STYLES, type FitResponse } from "../../lib/contracts/fit";
 import type { HandMeasurements } from "../../lib/contracts/measurement";
+import { SITE_URL } from "../../lib/site";
+import {
+  PASSPORT_CARD_MIME,
+  PASSPORT_CARD_URI,
+  buildCardHtml,
+} from "./card/card-html";
 import {
   RECOMMEND_MAX_LIMIT,
   buildCheckFit,
@@ -36,7 +51,7 @@ const INSTRUCTIONS = [
   "Palmate 手型護照：讀取使用者在 Palmate 網站掃描的手型，估算哪些滑鼠合手。",
   "回覆一律用繁體中文（台灣）。結果是依手型的估算，不是購買建議；使用者現在的滑鼠若已合手，請直接說不必換。",
   "不要自行推算或補上滑鼠尺寸、分數；只轉述工具給的分級與理由。",
-  "還沒有掃描時，用 start_scan 給使用者掃描連結。",
+  "還沒有掃描時，用 start_scan 給使用者掃描連結，並提醒先在手機上用同一個 Google 帳號登入 Palmate 再掃描，否則讀不到結果。",
 ].join("\n");
 
 export interface HandRecord {
@@ -54,12 +69,42 @@ export interface PassportDeps {
   loadHand: (opts: LoadHandOptions) => Promise<HandRecord | null>;
   /** Origin of the site the links point at, e.g. https://example.com. */
   siteOrigin: string;
+  /**
+   * FIXED origin of card images and of the card's CSP `resourceDomains`
+   * (red-team 12): the OAuth issuer on `/api/mcp`, never `request.url`.
+   * Unset means `SITE_URL`, which is what the legacy `/api/mcp/[key]` route
+   * gets, so a call through the old host still loads photos from an origin
+   * the card's CSP allows.
+   */
+  assetOrigin?: string;
   now?: () => Date;
   /** Records a failed tool call: the tool name and the error's class, never its message or arguments. */
   onToolError?: (tool: string, error: unknown) => void;
+  /**
+   * Called after a tools/call that returned without `isError` (OAuth route:
+   * the throttled `last_active_at` write, decisions 2026-12-13 #6; candidate).
+   * Awaited; a throw is swallowed and never changes the answer. The legacy
+   * signed-link route does not set it.
+   */
+  onToolSuccess?: (tool: string) => void | Promise<void>;
 }
 
 // ---- tools ---------------------------------------------------------------
+
+/** The fixed origin for card images and `resourceDomains`. */
+export function assetOriginOf(deps: Pick<PassportDeps, "assetOrigin">): string {
+  return deps.assetOrigin ?? SITE_URL;
+}
+
+/**
+ * The MCP Apps pointer on a tool (spec 5.2). The flat `ui/resourceUri` key is
+ * the older spelling, kept because hosts still read it ("will be removed
+ * before GA").
+ */
+const CARD_META = {
+  ui: { resourceUri: PASSPORT_CARD_URI, visibility: ["model", "app"] },
+  "ui/resourceUri": PASSPORT_CARD_URI,
+} as const;
 
 const gripJson = {
   type: "string",
@@ -80,6 +125,7 @@ export const TOOLS = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: CARD_META,
   },
   {
     name: "recommend",
@@ -110,6 +156,7 @@ export const TOOLS = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: CARD_META,
   },
   {
     name: "check_fit",
@@ -131,6 +178,7 @@ export const TOOLS = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: CARD_META,
   },
   {
     name: "report_outcome",
@@ -169,13 +217,14 @@ export const TOOLS = [
     name: "start_scan",
     title: "取得掃描連結",
     description:
-      "給使用者 Palmate 手型掃描的連結和步驟（約五分鐘，用手機與一張 A4 紙）。",
+      "給使用者 Palmate 手型掃描的連結和步驟（約五分鐘，用手機與一張 A4 紙）。使用者要先在手機上用同一個 Google 帳號登入 Palmate 再掃描，結果才會存到帳號、讀得到。",
     inputSchema: {
       type: "object",
       properties: {},
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: CARD_META,
   },
 ] as const;
 
@@ -204,13 +253,33 @@ const OUTCOME_ZH = {
   did_not_buy: "沒買",
 } as const;
 
+/**
+ * Pencil AU-5 (candidate, 未拍板): a scan made while signed out is anonymous
+ * (deleted after 24 hours) and reaches the account the assistant reads only
+ * if that same browser signs in later (`claimOnSignIn`), hence 「可能」. The
+ * safe advice comes first: sign in on the phone with the SAME Google account,
+ * then scan. Strings and a boolean only (no numbers
+ * in new fields, hard rule 2).
+ */
+export const SCAN_SIGN_IN_FIRST =
+  "掃描前，先在手機上用同一個 Google 帳號登入 Palmate（就是連接這個助理時登入的帳號）。沒登入就掃描，結果可能不會存到你的帳號，助理就讀不到。";
+
+/**
+ * The scan link stays `/scan/easy` (candidate): no sign-in entry on the site
+ * takes a return target (`/account` signs in back to `/account`). `/scan/easy`
+ * has no sign-in entry of its own, so `signInUrl` points at 「我的檔案」
+ * (`/account`), where the Google sign-in is; the steps say to open it first.
+ */
 function scanLink(deps: PassportDeps) {
   return {
     url: `${deps.siteOrigin}/scan/easy`,
+    signInFirst: true as const,
+    signIn: SCAN_SIGN_IN_FIRST,
+    signInUrl: `${deps.siteOrigin}/account`,
     steps: [
-      "用手機打開連結，準備一張 A4 白紙。",
-      "把手平放在空白的 A4 紙上、手指併攏，從正上方拍照。",
-      "完成後回到這裡，請助理再讀一次手型。",
+      "用手機先打開「我的檔案」頁，用同一個 Google 帳號登入，再打開掃描連結。",
+      "準備一張 A4 白紙，把手平放在紙上、手指併攏，從正上方拍照。",
+      "掃描完成後回到這裡說「好了」，助理會再讀一次手型。",
     ],
     note: "照片留在手機上處理，網站只收到算好的尺寸。",
   };
@@ -259,7 +328,15 @@ export async function callTool(
         return toolError("這個工具不需要參數。");
       const hand = await deps.loadHand({});
       if (!hand) return ok(noProfile(deps));
-      return ok(buildHandProfile(hand.fit, hand.measurements, hand.scan, now));
+      return ok(
+        buildHandProfile(
+          hand.fit,
+          hand.measurements,
+          hand.scan,
+          now,
+          deps.siteOrigin,
+        ),
+      );
     }
     case "recommend": {
       const parsed = recommendArgs.safeParse(args);
@@ -269,14 +346,28 @@ export async function callTool(
         );
       const hand = await deps.loadHand({ gripStyle: parsed.data.grip });
       if (!hand) return ok(noProfile(deps));
-      return ok(buildRecommendation(hand.fit, parsed.data, deps.siteOrigin));
+      return ok(
+        buildRecommendation(
+          hand.fit,
+          parsed.data,
+          deps.siteOrigin,
+          assetOriginOf(deps),
+        ),
+      );
     }
     case "check_fit": {
       const parsed = checkFitArgs.safeParse(args);
       if (!parsed.success) return toolError("請給一個滑鼠名稱（2–120 字）。");
       const hand = await deps.loadHand({ gripStyle: parsed.data.grip });
       if (!hand) return ok(noProfile(deps));
-      return ok(buildCheckFit(hand.fit, parsed.data.mouse, deps.siteOrigin));
+      return ok(
+        buildCheckFit(
+          hand.fit,
+          parsed.data.mouse,
+          deps.siteOrigin,
+          assetOriginOf(deps),
+        ),
+      );
     }
     case "report_outcome": {
       const parsed = outcomeArgs.safeParse(args);
@@ -330,6 +421,40 @@ function rpcError(id: JsonRpcId, code: number, message: string) {
   return { jsonrpc: "2.0" as const, id, error: { code, message } };
 }
 
+// ---- resources (MCP Apps card) ------------------------------------------
+
+/** The one resource this server offers (spec 5.2). Title is a zh-TW draft (candidate). */
+export const CARD_RESOURCE = {
+  uri: PASSPORT_CARD_URI,
+  name: "passport_card",
+  title: "手型護照卡片",
+  mimeType: PASSPORT_CARD_MIME,
+} as const;
+
+/** MCP base spec 2025-11-25, resources: "Resource not found: -32002". */
+export const RESOURCE_NOT_FOUND = -32002;
+
+/**
+ * `resources/read` for the card. `_meta.ui` sits on the content item (where
+ * the host reads it): `csp.resourceDomains` lists the fixed asset origin with
+ * its scheme; no `connectDomains`, the card makes no request. No
+ * `_meta.ui.domain` (decisions: not needed, one more failure point).
+ */
+export function readCardResource(assetOrigin: string) {
+  return {
+    contents: [
+      {
+        uri: PASSPORT_CARD_URI,
+        mimeType: PASSPORT_CARD_MIME,
+        text: buildCardHtml(assetOrigin),
+        _meta: {
+          ui: { csp: { resourceDomains: [assetOrigin] }, prefersBorder: false },
+        },
+      },
+    ],
+  };
+}
+
 export function negotiateVersion(requested: unknown): string {
   return typeof requested === "string" &&
     (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)
@@ -364,7 +489,10 @@ export async function handleMessage(
     case "initialize":
       return rpcResult(id, {
         protocolVersion: negotiateVersion(params?.protocolVersion),
-        capabilities: { tools: { listChanged: false } },
+        capabilities: {
+          tools: { listChanged: false },
+          resources: { listChanged: false },
+        },
         serverInfo: SERVER_INFO,
         instructions: INSTRUCTIONS,
       });
@@ -372,6 +500,18 @@ export async function handleMessage(
       return rpcResult(id, {});
     case "tools/list":
       return rpcResult(id, { tools: TOOLS });
+    case "resources/list":
+      return rpcResult(id, { resources: [CARD_RESOURCE] });
+    case "resources/templates/list":
+      return rpcResult(id, { resourceTemplates: [] });
+    case "resources/read": {
+      const uri = params?.uri;
+      if (typeof uri !== "string")
+        return rpcError(id, -32602, "Missing resource uri");
+      if (uri !== PASSPORT_CARD_URI)
+        return rpcError(id, RESOURCE_NOT_FOUND, "Resource not found");
+      return rpcResult(id, readCardResource(assetOriginOf(deps)));
+    }
     case "tools/call": {
       const name = params?.name;
       if (typeof name !== "string")
@@ -379,12 +519,21 @@ export async function handleMessage(
       if (!TOOLS.some((t) => t.name === name)) {
         return rpcError(id, -32602, `Unknown tool: ${name}`);
       }
+      let result: ToolResult;
       try {
-        return rpcResult(id, await callTool(name, params?.arguments, deps));
+        result = await callTool(name, params?.arguments, deps);
       } catch (error) {
         deps.onToolError?.(name, error);
         return rpcResult(id, toolError("暫時讀不到手型資料，請稍後再試。"));
       }
+      if (!result.isError && deps.onToolSuccess) {
+        try {
+          await deps.onToolSuccess(name);
+        } catch {
+          // Activity bookkeeping never breaks a tool answer.
+        }
+      }
+      return rpcResult(id, result);
     }
     default:
       return rpcError(id, -32601, "Method not found");
@@ -408,28 +557,47 @@ function jsonResponse(
 
 export const MAX_BODY_BYTES = 64 * 1024;
 
-/** The HTTP side of one POST: body → JSON-RPC → response. */
-export async function handleMcpPost(
+export type ReadMcpBodyResult =
+  { ok: true; message: unknown } | { ok: false; response: Response };
+
+/**
+ * Reads and parses the body of one POST, once (red-team 2: the OAuth route
+ * looks at the JSON-RPC method before the limiter, so the body must not be
+ * read twice). Size check (413) and JSON parse (400) only.
+ */
+export async function readMcpBody(
   request: Request,
-  deps: PassportDeps,
-): Promise<Response> {
+): Promise<ReadMcpBodyResult> {
   const text = await request.text();
   if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
-    return jsonResponse(413, rpcError(null, -32600, "Request too large"));
+    return {
+      ok: false,
+      response: jsonResponse(413, rpcError(null, -32600, "Request too large")),
+    };
   }
-  let message: unknown;
   try {
-    message = JSON.parse(text);
+    return { ok: true, message: JSON.parse(text) };
   } catch {
-    return jsonResponse(400, rpcError(null, -32700, "Parse error"));
+    return {
+      ok: false,
+      response: jsonResponse(400, rpcError(null, -32700, "Parse error")),
+    };
   }
+}
+
+/** One already-parsed message → response: batch, protocol version, then JSON-RPC. */
+export async function handleParsedMcp(
+  message: unknown,
+  headers: Headers,
+  deps: PassportDeps,
+): Promise<Response> {
   if (Array.isArray(message)) {
     return jsonResponse(
       400,
       rpcError(null, -32600, "Batches are not supported"),
     );
   }
-  const version = request.headers.get("mcp-protocol-version");
+  const version = headers.get("mcp-protocol-version");
   if (
     version !== null &&
     !(SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(version)
@@ -451,4 +619,14 @@ export async function handleMcpPost(
   const invalid =
     "error" in reply && (reply.error as { code: number }).code === -32600;
   return jsonResponse(invalid ? 400 : 200, reply);
+}
+
+/** The HTTP side of one POST: body → JSON-RPC → response. */
+export async function handleMcpPost(
+  request: Request,
+  deps: PassportDeps,
+): Promise<Response> {
+  const body = await readMcpBody(request);
+  if (!body.ok) return body.response;
+  return handleParsedMcp(body.message, request.headers, deps);
 }

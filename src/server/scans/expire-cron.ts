@@ -24,6 +24,14 @@ export interface ExpireSessionsDeps {
    * is logged (class only) and reported as `testerPhotos: "failed"`.
    */
   purgeTesterPhotos?: () => Promise<TesterPhotoPurgeReport>;
+  /**
+   * The hand-passport OAuth sweep (spec 3.8, candidate, 未拍板): deletes
+   * `verification_tokens` rows of kind `mcp-code`, `mcp-rt`, `mcp-rt-used`
+   * whose expiry has passed and returns the count. Runs after the two sweeps
+   * above, on its own: a failure is logged (class only) and reported as
+   * `oauthRowsDeleted: "failed"`. Absent, the response is unchanged.
+   */
+  deleteExpiredOAuthRows?: () => Promise<number>;
 }
 
 function json(status: number, body: unknown): Response {
@@ -56,6 +64,20 @@ export async function handleExpireSessions(
   const deleted = await deps.repo.deleteExpiredAnonymousSessions(now());
   const rateLimitsDeleted = await deps.repo.deleteEndedRateLimitWindows(now());
   const body: Record<string, unknown> = { deleted, rateLimitsDeleted };
+  if (deps.deleteExpiredOAuthRows) {
+    let oauthRowsDeleted: number | "failed";
+    try {
+      oauthRowsDeleted = await deps.deleteExpiredOAuthRows();
+    } catch (error) {
+      log.error("passport_oauth.sweep_failed", {
+        route: "/api/cron/expire-sessions",
+        op: "sweep",
+        error,
+      });
+      oauthRowsDeleted = "failed";
+    }
+    body.oauthRowsDeleted = oauthRowsDeleted;
+  }
   if (deps.purgeErrorPhotos) {
     let errorPhotos: ErrorPhotoPurgeReport | "failed";
     try {

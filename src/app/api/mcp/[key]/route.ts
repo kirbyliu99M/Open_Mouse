@@ -1,5 +1,6 @@
 import { createDrizzleRateLimiter } from "../../../../server/analysis/drizzle-rate-limiter";
 import {
+  PASSPORT_MCP_LEGACY_RATE_LIMIT_PREFIX,
   PASSPORT_MCP_RATE_LIMIT_MAX,
   PASSPORT_MCP_RATE_LIMIT_WINDOW_MS,
   handlePassportRequest,
@@ -33,7 +34,9 @@ async function handle(
     limiter: createDrizzleRateLimiter({
       windowMs: PASSPORT_MCP_RATE_LIMIT_WINDOW_MS,
       limit: PASSPORT_MCP_RATE_LIMIT_MAX,
-      keyPrefix: "mcp:",
+      // Its own budget, apart from the OAuth route's `mcp:` (hardening
+      // 2026-12-13, candidate).
+      keyPrefix: PASSPORT_MCP_LEGACY_RATE_LIMIT_PREFIX,
     }),
     buildDeps: (userId) => ({
       loadHand: createLoadHand(userId),

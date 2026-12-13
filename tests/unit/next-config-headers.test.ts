@@ -191,3 +191,66 @@ describe("next.config.ts CSP with a GA4 measurement ID", () => {
     }
   });
 });
+
+/**
+ * Hand-passport OAuth (spec 3.2, decisions 2026-12-13; candidate, 未拍板): the
+ * three `.well-known` addresses are same-origin rewrites to route handlers,
+ * and the CSP is left exactly as it was (form-action stays 'self', so the
+ * consent page's form can only post to this site; the move to the client is
+ * the redirect page's meta refresh).
+ */
+describe("next.config.ts rewrites() for the OAuth metadata", () => {
+  async function rewriteRules() {
+    const rewrites = nextConfig.rewrites;
+    if (!rewrites) throw new Error("next.config.ts defines no rewrites()");
+    const result = await rewrites();
+    if (!Array.isArray(result)) throw new Error("expected a plain array");
+    return result;
+  }
+
+  it("maps exactly the three .well-known addresses to the metadata handlers", async () => {
+    expect(
+      (await rewriteRules()).map(({ source, destination }) => ({
+        source,
+        destination,
+      })),
+    ).toEqual([
+      {
+        source: "/.well-known/oauth-authorization-server",
+        destination: "/api/oauth/metadata/authorization-server",
+      },
+      {
+        source: "/.well-known/oauth-protected-resource",
+        destination: "/api/oauth/metadata/protected-resource",
+      },
+      {
+        source: "/.well-known/oauth-protected-resource/api/mcp",
+        destination: "/api/oauth/metadata/protected-resource",
+      },
+    ]);
+  });
+
+  it("never rewrites to another host (a rewrite to a host would forward cookies)", async () => {
+    for (const rule of await rewriteRules()) {
+      expect(rule.destination.startsWith("/"), rule.source).toBe(true);
+      expect(rule.destination, rule.source).not.toContain("//");
+    }
+  });
+
+  it("adds no header rule for the OAuth paths and keeps form-action 'self' and frame-ancestors 'none'", async () => {
+    const all = await rules();
+    expect(all.map((r) => r.source)).toEqual([
+      "/:path*",
+      "/mediapipe/:path*",
+      "/images/mice/:path*",
+    ]);
+    const csp = valueOf(all[0]!, "Content-Security-Policy") ?? "";
+    const directives = csp.split(";").map((d) => d.trim());
+    expect(directives).toContain("form-action 'self'");
+    expect(directives).toContain("frame-ancestors 'none'");
+    // Red-team 1: the consent page keeps the site-wide referrer policy.
+    expect(valueOf(all[0]!, "Referrer-Policy")).toBe(
+      "strict-origin-when-cross-origin",
+    );
+  });
+});

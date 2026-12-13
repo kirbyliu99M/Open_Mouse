@@ -1,7 +1,14 @@
 import type { SQL } from "drizzle-orm";
 import { and, inArray, sql } from "drizzle-orm";
 import type { getDb } from "../../db/client";
-import { authSessions, scanSessions, scans, users } from "../../db/schema";
+import {
+  authSessions,
+  scanSessions,
+  scans,
+  users,
+  verificationTokens,
+} from "../../db/schema";
+import { mcpRowsOfUsersIn } from "../passport-mcp/oauth/user-rows";
 
 /**
  * Inactive-account purge (candidate, spec 2026-10-11; decisions confirmed
@@ -21,8 +28,10 @@ import { authSessions, scanSessions, scans, users } from "../../db/schema";
  * sessions) cannot match: every statement here starts from `users`.
  *
  * The delete is ONE statement per chunk (`DELETE FROM users ... RETURNING id`).
- * Every user-owned table cascades from `users`, so Postgres applies the delete
- * and all cascades atomically; the neon-http driver has no interactive
+ * Every user-owned table cascades from `users` (the AI-assistant connection
+ * rows in `verification_tokens`, which have no foreign key, are deleted by a
+ * second CTE of that same statement), so Postgres applies the delete and all
+ * cascades atomically; the neon-http driver has no interactive
  * transaction, and none is needed. The eligibility predicate is repeated in
  * that same statement (the guard), so an account that became active between the
  * SELECT and the DELETE is skipped.
@@ -150,11 +159,23 @@ export async function deleteUserAccounts(
   const condition = guard
     ? and(inArray(users.id, ids), eligibleSql(guard.windowDays))
     : inArray(users.id, ids);
-  const deleted = await db
-    .delete(users)
-    .where(condition)
-    .returning({ id: users.id });
-  return deleted.map((row) => row.id);
+  // One statement still: the users delete is a CTE, and the same statement
+  // deletes the deleted accounts' AI-assistant connection rows (hand-passport
+  // OAuth, spec 3.9, candidate), which live in `verification_tokens` with no
+  // foreign key to cascade along. Only ids the CTE actually deleted are used.
+  // A row a concurrent code redemption or refresh commits after this
+  // statement's snapshot is an orphan; the expiry cron's sweep removes it
+  // (`expiredMcpRowsSql`, hardening 2026-12-13).
+  const result = (await db.execute(sql`
+    WITH deleted AS (
+      DELETE FROM ${users} WHERE ${condition} RETURNING ${users.id} AS id
+    ), connections AS (
+      DELETE FROM ${verificationTokens}
+       WHERE ${mcpRowsOfUsersIn(sql`SELECT id FROM deleted`)}
+      RETURNING 1 AS one
+    )
+    SELECT id FROM deleted`)) as unknown as { rows: { id: string }[] };
+  return result.rows.map((row) => row.id);
 }
 
 /**
