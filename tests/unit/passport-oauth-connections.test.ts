@@ -300,7 +300,7 @@ describe("the copy (candidate, 未拍板)", () => {
     const zh39 = legal.zhTW.privacySections[2]!.paragraphs.at(-1)!;
     for (const fact of [
       "手型",
-      "手部尺寸",
+      "手長和掌寬",
       "左右手",
       "握法",
       "掃描日期",
@@ -312,7 +312,7 @@ describe("the copy (candidate, 未拍板)", () => {
     const en39 = legal.en.privacySections[2]!.paragraphs.at(-1)!;
     for (const fact of [
       "hand type",
-      "hand sizes",
+      "hand length and palm width",
       "which hand",
       "grip",
       "scan date",
@@ -331,7 +331,9 @@ describe("the copy (candidate, 未拍板)", () => {
     expect(zh).toContain("透過你連接的 AI 助理讀取資料也算使用");
     // Section 三 / 3 grew by one item, in both languages.
     const three = (c: legal.LegalCopy) => c.privacySections[2]!.paragraphs;
-    expect(three(legal.zhTW).at(-1)).toMatch(/^9\. 你自己連接的 AI 助理/);
-    expect(three(legal.en).at(-1)).toMatch(/^3\.9 AI assistants you connect/);
+    // The item title is what the consent page's legal line names
+    // (oauth.ts legalAfter: 第三節第 9 項「連接 AI 助理」).
+    expect(three(legal.zhTW).at(-1)).toMatch(/^9\. 連接 AI 助理（/);
+    expect(three(legal.en).at(-1)).toMatch(/^3\.9 Connecting an AI assistant /);
   });
 });

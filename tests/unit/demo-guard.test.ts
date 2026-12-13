@@ -126,6 +126,10 @@ const PRODUCT_ROUTES = [
   "/learn",
   "/mice",
   "/mice/[slug]",
+  // The hand-passport OAuth sign-in / consent page (candidate, 2026-12-13):
+  // a real product page, off (notFound) unless PASSPORT_OAUTH_ISSUER and
+  // PASSPORT_OAUTH_KEYS are set, noindex and disallowed in robots.
+  "/oauth/authorize",
   // The privacy notice and the terms (pre-launch audit 2026-10-28).
   "/privacy",
   "/results/[scanId]",
