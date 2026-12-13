@@ -82,6 +82,8 @@ export interface QuestionnaireCopy {
 
   // What the server said.
   alreadyAnswered: string;
+  /** The scan's hand size was typed in, so it cannot answer (Kirby 2026-12-13, candidate). */
+  typedIn: string;
   editInstead: string;
   scanGone: string;
   rateLimited: string;
@@ -182,6 +184,7 @@ export const zhTW: QuestionnaireCopy = {
   brandAnswered: (brand) => `${brand}（已回答）`,
 
   alreadyAnswered: "這次量測已經送出過回答。",
+  typedIn: "手動輸入的尺寸不能用來回答問卷。用相機量一次手，就能回答。",
   editInstead: "修改我的回答",
   scanGone: "找不到這次的量測，可能已經過期。請重新量測後再回答。",
   rateLimited: "目前送出的人較多，請稍後再試一次。",
@@ -279,6 +282,8 @@ export const en: QuestionnaireCopy = {
   brandAnswered: (brand) => `${brand} (answered)`,
 
   alreadyAnswered: "This measurement has already sent its answers.",
+  typedIn:
+    "A typed-in hand size can't be used for the questionnaire. Measure your hand with the camera, then answer.",
   editInstead: "Change my answers",
   scanGone:
     "That measurement can't be found; it may have expired. Measure again, then answer.",

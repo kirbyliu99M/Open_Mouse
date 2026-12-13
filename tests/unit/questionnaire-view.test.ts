@@ -786,6 +786,20 @@ describe("the signed-out link", () => {
     expect(html).not.toContain("<dialog");
   });
 
+  it("with a typed-in scan it goes to /scan/easy and says why", () => {
+    const html = renderToStaticMarkup(
+      createElement(SignedOutAnswer, {
+        scanId: SCAN,
+        typedIn: true,
+        catalogue: CATALOGUE,
+        mouseNames: NAMES,
+      }),
+    );
+    expect(html).toContain('href="/scan/easy"');
+    expect(html).toContain(account.latestTypedIn);
+    expect(html).not.toContain("<button");
+  });
+
   it("with a scan, the wrapper shows the button and no form until it is pressed", () => {
     const html = renderToStaticMarkup(
       createElement(SignedOutAnswer, {

@@ -298,6 +298,23 @@ describe("我的滑鼠 and 其他回答", () => {
     expect(withHandler).toContain(">我的滑鼠</button>");
   });
 
+  it("a typed-in latest scan gets a scan link, not the questionnaire button", () => {
+    const html = render({
+      scans: [
+        scan("typed", "2026-12-13T06:00:00.000Z", {
+          calibrationMethod: "manual-entry",
+        }),
+        scan("photo", "2026-12-01T06:00:00.000Z"),
+      ],
+      initialAnswers: EMPTY,
+      handlers: { onOpenQuestionnaire: noop },
+    });
+    expect(html).toContain('data-testid="profile-typed-in"');
+    expect(html).toContain("手動輸入的尺寸");
+    expect(html).toContain('href="/scan/easy"');
+    expect(html).not.toContain(">我的滑鼠</button>");
+  });
+
   it("says it is loading, and offers a retry on an error", () => {
     expect(render()).toContain("正在載入你的回答…");
     const failed = render({ initialAnswers: { kind: "error" } });

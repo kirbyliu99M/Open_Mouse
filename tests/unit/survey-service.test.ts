@@ -25,6 +25,7 @@ import { errorResponseSchema } from "../../src/lib/contracts/routes";
 import {
   OTHER_MOUSE_BRANDS,
   SURVEY_CONSENT_VERSION,
+  surveyRefusedResponseSchema,
   surveySubmitResponseSchema,
 } from "../../src/lib/contracts/survey";
 import {
@@ -640,7 +641,9 @@ describe.each(worlds)("/api/survey on %s", (_name, make) => {
       );
       expect(res.status).toBe(409);
       expectNoStore(res);
-      errorResponseSchema.parse(await res.json());
+      expect(surveyRefusedResponseSchema.parse(await res.json()).reason).toBe(
+        "already_contributed",
+      );
       expect(await world.contributions()).toEqual(before);
     });
 
@@ -669,9 +672,10 @@ describe.each(worlds)("/api/survey on %s", (_name, make) => {
       });
       expect(res.status).toBe(409);
       expectNoStore(res);
-      expect(errorResponseSchema.parse(await res.json()).error).toMatch(
-        /typed in/,
-      );
+      const body = surveyRefusedResponseSchema.parse(await res.json());
+      expect(body.error).toMatch(/typed in/);
+      // Its own reason, so the page does not call it a repeat (2026-12-13).
+      expect(body.reason).toBe("typed_in");
       expect(await world.contributions()).toEqual([]);
       expect(await world.scanMark(scan.scanId)).toBeNull();
     });

@@ -468,6 +468,8 @@ export function failureLine(
   switch (reason) {
     case "conflict":
       return copy.alreadyAnswered;
+    case "typed_in":
+      return copy.typedIn;
     case "not_found":
       return copy.scanGone;
     case "rate_limited":

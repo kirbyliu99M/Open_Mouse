@@ -10,6 +10,7 @@ vi.mock("server-only", () => ({}));
 
 import {
   readCatalogueChoices,
+  readSessionLatestScan,
   readSessionLatestScanId,
 } from "../../src/server/account/profile";
 import { createDrizzleScanRepo } from "../../src/server/scans/drizzle-repo";
@@ -77,6 +78,31 @@ describe("readCatalogueChoices", () => {
       "model",
       "slug",
     ]);
+  });
+});
+
+describe("readSessionLatestScan", () => {
+  const NOW = new Date();
+
+  it("says whether the newest scan's hand size was typed in", async () => {
+    const { pg, db, repo, scan } = await world();
+    const session = await repo.createAnonymousSession(
+      new Date(Date.now() + 3_600_000),
+    );
+    const made = await scan(session.id);
+    expect(await readSessionLatestScan(session.id, NOW, db)).toEqual({
+      scanId: made.scanId,
+      typedIn: false,
+    });
+    await pg.query(
+      `UPDATE scan_measurements SET calibration_method = 'manual-entry' WHERE scan_id = $1`,
+      [made.scanId],
+    );
+    expect(await readSessionLatestScan(session.id, NOW, db)).toEqual({
+      scanId: made.scanId,
+      typedIn: true,
+    });
+    expect(await readSessionLatestScan(null, NOW, db)).toBeNull();
   });
 });
 

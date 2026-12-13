@@ -11,12 +11,16 @@ import { accountCopy } from "@/lib/copy/account";
  * `page.tsx` reads the scan from the scan-session cookie on the server and
  * passes its id (the scan session is an httpOnly cookie, so the browser itself
  * cannot read it); `SignedOutAnswer` in `AccountClient.tsx` supplies `onOpen`.
+ * `typedIn`: the browser's scan has a typed-in hand size, which cannot answer;
+ * the link goes to `/scan/easy` and a line under it says why.
  */
 export function AnonymousAnswerLink({
   scanId,
+  typedIn = false,
   onOpen,
 }: {
   scanId: string | null;
+  typedIn?: boolean;
   onOpen?: (scanId: string) => void;
 }) {
   const copy = accountCopy(useLocale());
@@ -31,9 +35,18 @@ export function AnonymousAnswerLink({
       </button>
     );
   }
-  return (
+  const link = (
     <Link className="account-skip-link" href="/scan/easy">
       {copy.answerWithoutAccount}
     </Link>
+  );
+  if (!typedIn) return link;
+  return (
+    <>
+      {link}
+      <p className="account-fine-print" data-testid="account-typed-in">
+        {copy.latestTypedIn}
+      </p>
+    </>
   );
 }

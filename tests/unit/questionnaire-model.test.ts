@@ -578,6 +578,7 @@ describe("what a failed call says", () => {
   it("each reason says its own sentence, in both languages", () => {
     for (const copy of [zhTW, en]) {
       expect(failureLine("conflict", copy)).toBe(copy.alreadyAnswered);
+      expect(failureLine("typed_in", copy)).toBe(copy.typedIn);
       expect(failureLine("not_found", copy)).toBe(copy.scanGone);
       expect(failureLine("rate_limited", copy)).toBe(copy.rateLimited);
       expect(failureLine("unauthorized", copy)).toBe(copy.sessionExpired);
@@ -592,6 +593,7 @@ describe("what a failed call says", () => {
   it("no two sentences are the same, so a swap cannot hide", () => {
     const reasons = [
       "conflict",
+      "typed_in",
       "not_found",
       "rate_limited",
       "unauthorized",

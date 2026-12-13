@@ -1,7 +1,13 @@
 import "server-only";
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { mice, scanSessions, scans, users } from "../../db/schema";
+import {
+  mice,
+  scanMeasurements,
+  scanSessions,
+  scans,
+  users,
+} from "../../db/schema";
 import { mouseNamesFromRows } from "../../app/account/profile-model";
 import type { CatalogueChoice } from "../../app/account/questionnaire-model";
 import { ownershipPredicate } from "../scans/drizzle-repo";
@@ -65,6 +71,20 @@ export async function readSessionLatestScanId(
   now = new Date(),
   db = getDb(),
 ): Promise<string | null> {
+  return (await readSessionLatestScan(sessionId, now, db))?.scanId ?? null;
+}
+
+/**
+ * `readSessionLatestScanId`, with whether that scan's hand size was typed in
+ * (calibration method manual-entry). A typed-in scan cannot answer the
+ * questionnaire (the survey route refuses it with 409 `typed_in`), so the
+ * signed-out link sends the person to a camera scan instead (Kirby 2026-12-13).
+ */
+export async function readSessionLatestScan(
+  sessionId: string | null,
+  now = new Date(),
+  db = getDb(),
+): Promise<{ scanId: string; typedIn: boolean } | null> {
   if (sessionId === null) return null;
   const ownership = ownershipPredicate({
     userId: null,
@@ -72,11 +92,20 @@ export async function readSessionLatestScanId(
     now,
   });
   const rows = await db
-    .select({ scanId: scans.id })
+    .select({
+      scanId: scans.id,
+      calibrationMethod: scanMeasurements.calibrationMethod,
+    })
     .from(scans)
     .innerJoin(scanSessions, eq(scans.sessionId, scanSessions.id))
+    .leftJoin(scanMeasurements, eq(scanMeasurements.scanId, scans.id))
     .where(ownership)
     .orderBy(desc(scans.createdAt))
     .limit(1);
-  return rows[0]?.scanId ?? null;
+  const row = rows[0];
+  if (row === undefined) return null;
+  return {
+    scanId: row.scanId,
+    typedIn: row.calibrationMethod === "manual-entry",
+  };
 }

@@ -365,6 +365,7 @@ export function AccountView({
         answers={answers}
         mouseNames={mouseNames}
         latestScanId={latest?.scanId ?? null}
+        latestTypedIn={latest?.calibrationMethod === "manual-entry"}
         handlers={handlers}
         ctx={ctx}
         onRetry={() => {
@@ -619,6 +620,7 @@ function MiceSection({
   answers,
   mouseNames,
   latestScanId,
+  latestTypedIn,
   handlers,
   ctx,
   onRetry,
@@ -627,6 +629,12 @@ function MiceSection({
   answers: AnswersState;
   mouseNames: Record<string, string>;
   latestScanId: string | null;
+  /**
+   * The latest scan's hand size was typed in: the server refuses it (409
+   * `typed_in`), so the empty state sends the person to a camera scan
+   * instead of opening a form that cannot be sent (Kirby 2026-12-13).
+   */
+  latestTypedIn: boolean;
   handlers: ProfileHandlers;
   ctx: ProfileHandlerContext;
   onRetry: () => void;
@@ -666,6 +674,14 @@ function MiceSection({
       <Section title={copy.miceHeading}>
         {latestScanId === null ? (
           <p className="profile-muted">{copy.noAnswersNoScan}</p>
+        ) : latestTypedIn ? (
+          <div className="profile-empty" data-testid="profile-typed-in">
+            <h3>{copy.noAnswersTitle}</h3>
+            <p>{copy.latestTypedIn}</p>
+            <Link className="profile-primary" href="/scan/easy">
+              {copy.scanMyHand}
+            </Link>
+          </div>
         ) : (
           <div className="profile-empty">
             <h3>{copy.noAnswersTitle}</h3>

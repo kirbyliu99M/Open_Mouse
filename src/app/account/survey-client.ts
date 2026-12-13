@@ -7,6 +7,7 @@
 import { SURVEY_PATH } from "@/lib/contracts/routes";
 import {
   surveyEditSchema,
+  surveyRefusedResponseSchema,
   surveySubmissionSchema,
   type SurveyEdit,
   type SurveySubmission,
@@ -16,6 +17,8 @@ import {
 export type SurveyFailure =
   /** 409 (POST): this scan has already contributed. */
   | "conflict"
+  /** 409 (POST): this scan's hand size was typed in, so it cannot answer. */
+  | "typed_in"
   /** 404: the scan is gone (POST), or there is nothing to edit yet (PUT). */
   | "not_found"
   /** 429: try again later. */
@@ -41,7 +44,7 @@ type FetchLike = (
     credentials?: "same-origin";
     cache?: "no-store";
   },
-) => Promise<{ ok: boolean; status: number }>;
+) => Promise<{ ok: boolean; status: number; json?: () => Promise<unknown> }>;
 
 /** Map a status the route documents to the page's failure. */
 export function failureFromStatus(status: number): SurveyFailure {
@@ -71,6 +74,21 @@ function failureFromIssues(
     : "invalid";
 }
 
+/**
+ * Whether a 409 says the scan's size was typed in. A body that cannot be read
+ * or does not match the contract counts as the plain repeat ("conflict").
+ */
+async function refusedAsTypedIn(res: {
+  json?: () => Promise<unknown>;
+}): Promise<boolean> {
+  try {
+    const parsed = surveyRefusedResponseSchema.safeParse(await res.json?.());
+    return parsed.success && parsed.data.reason === "typed_in";
+  } catch {
+    return false;
+  }
+}
+
 async function send(
   method: "POST" | "PUT",
   body: unknown,
@@ -85,6 +103,9 @@ async function send(
       cache: "no-store",
     });
     if (res.ok) return { ok: true };
+    if (res.status === 409 && (await refusedAsTypedIn(res))) {
+      return { ok: false, reason: "typed_in" };
+    }
     return { ok: false, reason: failureFromStatus(res.status) };
   } catch {
     return { ok: false, reason: "network" };
