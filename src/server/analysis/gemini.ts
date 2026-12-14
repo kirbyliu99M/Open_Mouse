@@ -21,17 +21,18 @@ export class GeminiResponseError extends Error {}
 
 /**
  * Real Gemini implementation, using `@google/genai`. Model from
- * `GEMINI_ANALYSIS_MODEL` (default `gemini-3.8-flash`), key from
+ * `GEMINI_ANALYSIS_MODEL` (default `gemini-4-hydrogen`), key from
  * `GEMINI_API_KEY`. This is a short structured-writing task, not a
  * reasoning one.
  *
- * Thinking is `ThinkingLevel.LOW`, the lowest level `gemini-3.8-flash`
- * accepts. The SDK's types also offer `MINIMAL`, but the live API rejects it
- * for this model — "Thinking level MINIMAL is not supported for this model"
- * (400, verified against the API on 2026-09-23) — and that error took the
- * analysis route down in production. Types are not evidence of what the API
- * accepts. Output billing includes thinking tokens, and thinking counts
- * against `maxOutputTokens`, so keep it at the lowest accepted level.
+ * Thinking is `ThinkingLevel.LOW`, the lowest level `gemini-4-hydrogen`
+ * offers (low/medium/high/xhigh). The SDK's types also offer `MINIMAL`, but
+ * the live API rejected it for the previous default, `gemini-3.8-flash` —
+ * "Thinking level MINIMAL is not supported for this model" (400, verified
+ * against the API on 2026-09-23) — and that error took the analysis route
+ * down in production. Types are not evidence of what the API accepts.
+ * Output billing includes thinking tokens, and thinking counts against
+ * `maxOutputTokens`, so keep it at the lowest accepted level.
  */
 export class GeminiTextModel implements TextModel {
   private readonly client: GoogleGenAI;
@@ -68,7 +69,7 @@ export { DEFAULT_GEMINI_ANALYSIS_MODEL } from "./model-config";
 /**
  * Returns a real Gemini-backed `TextModel` when `GEMINI_API_KEY` is set
  * (reading `GEMINI_ANALYSIS_MODEL` for the model name, default
- * `gemini-3.8-flash`), otherwise `null` — never throws. `analyse()` treats
+ * `gemini-4-hydrogen`), otherwise `null` — never throws. `analyse()` treats
  * `null` as "no model configured": it goes straight to the deterministic
  * fallback with `source: "fallback"` and makes no network call, so the app
  * runs with or without a key (issue #28 acceptance criterion 4).

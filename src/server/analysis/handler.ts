@@ -17,6 +17,7 @@ import type { AnalysisCache } from "./cache";
 import { computeCacheKey } from "./cache";
 import type { TextModel } from "./client";
 import { buildAnalysisInput } from "./input";
+import { DEFAULT_GEMINI_ANALYSIS_MODEL } from "./model-config";
 import { globalModelCallRateLimitKey } from "./rate-limit-config";
 import { LOG_ROUTES, log } from "../log";
 
@@ -29,6 +30,15 @@ export interface RateLimiter {
 export interface AnalysisRequestDeps {
   /** `null` when no model is configured — see `createAnalysisModel`. */
   client: TextModel | null;
+  /**
+   * The configured analysis model's name (`resolveAnalysisModelName` in
+   * `./model-config`), read even when no key is set. The cache key names the
+   * model (`computeCacheKey`): with a client it is the client's own
+   * `modelName`; with none (no key) it is this, so a deploy without a key
+   * still reads the answers the configured model wrote, as before. Defaults
+   * to `DEFAULT_GEMINI_ANALYSIS_MODEL`.
+   */
+  configuredModelName?: string;
   cache: AnalysisCache;
   limiter: RateLimiter;
   /**
@@ -113,11 +123,16 @@ export async function handleAnalysisRequest(
   // actually call the model — never on a cache hit and never when no model
   // is configured. Both those paths return below, before either is read.
   const locale = request.locale;
+  const modelName =
+    deps.client?.modelName ??
+    deps.configuredModelName ??
+    DEFAULT_GEMINI_ANALYSIS_MODEL;
   const cacheKey = computeCacheKey(
     request.fit,
     request.measurements,
     locale,
     request.calibrationMethod,
+    modelName,
   );
   let cached: Awaited<ReturnType<typeof deps.cache.get>> = null;
   try {

@@ -4,7 +4,10 @@
  * rather than inlined at the route.
  *
  * Chosen against PLAN §M5's cost table, using its more conservative,
- * post-2027-01-01 rate ($0.022/analysis — the rates double on that date).
+ * post-2027-01-01 rate ($0.022/analysis — $1.50 / $7.50 per 1M tokens).
+ * Since 2026-12-14 the default model, `gemini-4-hydrogen`, is billed at that
+ * same $1.50 / $7.50 rate from day one, so $0.022 is today's cost, not a
+ * future one.
  * A cache hit (identical fit: same measurements rounded to 1 mm, same grip
  * style, same top-3 mice) costs nothing, so this bounds what one IP can
  * force in real, uncached model calls even if it varies its measurements
@@ -19,7 +22,41 @@
  * also calls for (Kirby's to wire up).
  */
 export const ANALYSIS_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+/** The default per-IP limit; `ANALYSIS_RATE_LIMIT_MAX` overrides it (see `parseAnalysisRateLimitMax`). */
 export const ANALYSIS_RATE_LIMIT_MAX = 5;
+
+/**
+ * Sanity bounds on a *configured* per-IP limit (demo quota, 2026-12-14;
+ * candidate, 未拍板 (2026-12-15)). A demo room shares one IP, so Kirby may
+ * raise the limit for the day (`ANALYSIS_RATE_LIMIT_MAX=60`, then remove it
+ * after the demo). 1000 per window is far above any real use; past it a
+ * value is treated as a typo. The site-wide daily cap below
+ * (`ANALYSIS_DAILY_MODEL_CAP_DEFAULT`, 500) still bounds total cost whatever
+ * this is set to.
+ */
+export const ANALYSIS_RATE_LIMIT_MAX_MIN = 1;
+export const ANALYSIS_RATE_LIMIT_MAX_UPPER = 1000;
+
+/**
+ * Parses `ANALYSIS_RATE_LIMIT_MAX` into the per-IP limit, the same way
+ * `parseAnalysisDailyModelCap` parses the daily cap: `undefined` (unset) or
+ * anything that is not a safe integer within
+ * [`ANALYSIS_RATE_LIMIT_MAX_MIN`, `ANALYSIS_RATE_LIMIT_MAX_UPPER`] —
+ * non-numeric, zero, negative, fractional, huge — falls back to
+ * `ANALYSIS_RATE_LIMIT_MAX` (5), never to "no limit" or "always 429".
+ */
+export function parseAnalysisRateLimitMax(value: string | undefined): number {
+  if (value === undefined) return ANALYSIS_RATE_LIMIT_MAX;
+  const parsed = Number(value);
+  if (
+    !Number.isSafeInteger(parsed) ||
+    parsed < ANALYSIS_RATE_LIMIT_MAX_MIN ||
+    parsed > ANALYSIS_RATE_LIMIT_MAX_UPPER
+  ) {
+    return ANALYSIS_RATE_LIMIT_MAX;
+  }
+  return parsed;
+}
 
 /**
  * Site-wide daily cap on real Gemini model calls (M1 hardening finding).

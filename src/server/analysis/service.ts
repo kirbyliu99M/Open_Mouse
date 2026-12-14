@@ -35,6 +35,8 @@ export interface AnalysisServiceDeps {
   /** Survey ratings for the automatic v3 calibration, the same source the fit route uses (`../fit/auto-calibration.ts`); absent: none. */
   surveyReferences?: SurveyReferenceSource;
   client: AnalysisRequestDeps["client"];
+  /** The configured model's name, for the cache key when `client` is null — see `./handler.ts`. */
+  configuredModelName?: AnalysisRequestDeps["configuredModelName"];
   cache: AnalysisRequestDeps["cache"];
   limiter: AnalysisRequestDeps["limiter"];
   /** Site-wide daily cap on real model calls — see `./handler.ts`. */
@@ -158,6 +160,7 @@ export async function computeAnalysisForScan(
     },
     {
       client: deps.client,
+      configuredModelName: deps.configuredModelName,
       cache: deps.cache,
       limiter: deps.limiter,
       globalLimiter: deps.globalLimiter,

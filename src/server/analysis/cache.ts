@@ -1,6 +1,7 @@
 /**
  * Analysis cache — scoped to a scan, then keyed by the exact input the model
- * would be shown, so repeat requests for that scan do not re-prompt Gemini.
+ * would be shown and the model's name, so repeat requests for that scan do
+ * not re-prompt Gemini and a model switch does not serve the old model's prose.
  * Cache rows are deleted with their scan; results are never reused across
  * scans. `./drizzle-cache` has the DB-backed implementation (`analysis_cache`
  * table); this defines the interface and an in-memory implementation for
@@ -39,9 +40,21 @@ import { buildAnalysisInput, type AnalysisInput } from "./input";
 import type { AnalysisOutput } from "./schema";
 
 /**
- * Bump whenever what the model is shown or told changes (`buildPrompt` in
- * `./analyse`, `buildAnalysisInput` in `./input`), so a cached answer
- * written under the old prompt is a miss rather than served again.
+ * When to bump (Kirby, 2026-12-14; replaces the earlier "bump on any change
+ * to what the model is shown" rule):
+ *
+ * - Bump when the prompt's instructions change (the rules text `buildPrompt`
+ *   in `./analyse` writes) or when the rules a model answer must pass change
+ *   (validation in `./analyse`, `./numerals`, `./medicalClaims` and the
+ *   like). An old answer can match the new prompt text exactly and still
+ *   not have passed the new rules, so only the version can retire it.
+ * - Do NOT bump for a data-only change (a new band meaning, impact sentence,
+ *   caveat order or any other value `buildAnalysisInput` in `./input` puts
+ *   in the prompt data). `computeCacheKey` hashes the exact prompt text, so
+ *   new data is already a cache miss.
+ * - A model switch needs no bump either: the model name is part of the key.
+ *
+ * Bump history (kept as a record; the rule above applies from 2026-12-15):
  *
  * Bumped to 13 (near reason 2026-12-14): a good / very good pick with no
  * ideal dimension carries one sub-score's impactNear sentence in place of its
@@ -117,8 +130,14 @@ export function canonicalize(value: unknown): unknown {
 }
 
 /**
- * `cacheKey = sha256(promptVersion + score mode + the exact first prompt the
- * model is sent)`.
+ * `cacheKey = sha256(promptVersion + model name + score mode + the exact
+ * first prompt the model is sent)`.
+ *
+ * `modelName` is the analysis model that would write the answer
+ * (`GEMINI_ANALYSIS_MODEL` or its default, `resolveAnalysisModelName` in
+ * `./model-config`). With it in the key, prose written by one model is not
+ * served after a switch to another (2026-12-14, candidate, 未拍板
+ * (2026-12-15)); it is required so no caller can leave it out.
  *
  * The prompt text *is* what the model sees, so keying on it is exact in
  * both directions: anything that changes what the model is shown or told
@@ -134,7 +153,8 @@ export function computeCacheKey(
   fit: FitResponse,
   measurements: HandMeasurements,
   locale: Locale,
-  calibrationMethod?: CalibrationMethod | null,
+  calibrationMethod: CalibrationMethod | null | undefined,
+  modelName: string,
 ): string {
   // Canonical key order first, so two inputs with equal values but different
   // object literal order (never produced by the engine, but cheap to rule
@@ -146,6 +166,7 @@ export function computeCacheKey(
   return createHash("sha256")
     .update(
       `${ANALYSIS_PROMPT_VERSION}
+model:${modelName}
 ${input.scoreMode ?? "scored"}
 ${prompt}`,
     )
