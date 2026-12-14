@@ -92,7 +92,8 @@ export interface ManualEntryCopy {
 export const zhTW: ManualEntryCopy = {
   handleLabel: "改用輸入數字",
   title: "輸入手的尺寸",
-  intro: "不用掃描，直接輸入手長與手寬。",
+  // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+  intro: "不用掃描，直接輸入手長與掌寬。",
   handLegend: "你用哪隻手握滑鼠？",
   required: "必填",
   handHelp: "請量你握滑鼠的那隻手。",
@@ -101,7 +102,8 @@ export const zhTW: ManualEntryCopy = {
   lengthLabel: "手長（公分）",
   lengthHelp: "用尺量：手腕橫紋到中指指尖",
   lengthPlaceholder: "例：18.5",
-  widthLabel: "手寬（公分）",
+  // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+  widthLabel: "掌寬（公分）",
   widthHelp: "用尺量：四指根部關節處，手掌最寬的地方",
   widthPlaceholder: "例：8.2",
   unit: "公分",
@@ -112,20 +114,25 @@ export const zhTW: ManualEntryCopy = {
   closeSheet: "關閉",
   errors: {
     lengthEmpty: "請輸入手長，例如 18.5。",
-    widthEmpty: "請輸入手寬，例如 8.2。",
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+    widthEmpty: "請輸入掌寬，例如 8.2。",
     notNumber: "請只輸入數字，例如 18.5。",
     tooManyDecimals: "最多輸入一位小數，例如 18.5。",
     lengthRange: (min, max) =>
       `手長請輸入 ${min}${NBSP}到${NBSP}${max}${NBSP}公分。`,
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
     widthRange: (min, max) =>
-      `手寬請輸入 ${min}${NBSP}到${NBSP}${max}${NBSP}公分。`,
+      `掌寬請輸入 ${min}${NBSP}到${NBSP}${max}${NBSP}公分。`,
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
     widthNarrowForLength: (length, min, max) =>
-      `手長 ${length}${NBSP}公分時，手寬需在 ${min}${NBSP}到${NBSP}${max}${NBSP}公分之間；這個數字偏小。請再量一次，或改用掃描。`,
+      `手長 ${length}${NBSP}公分時，掌寬需在 ${min}${NBSP}到${NBSP}${max}${NBSP}公分之間；這個數字偏小。請再量一次，或改用掃描。`,
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
     widthWideForLength: (length, min, max) =>
-      `手長 ${length}${NBSP}公分時，手寬需在 ${min}${NBSP}到${NBSP}${max}${NBSP}公分之間；這個數字偏大。請再量一次，或改用掃描。`,
+      `手長 ${length}${NBSP}公分時，掌寬需在 ${min}${NBSP}到${NBSP}${max}${NBSP}公分之間；這個數字偏大。請再量一次，或改用掃描。`,
   },
+  // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
   resultsNotice: (length, width) =>
-    `依你輸入的手長 ${length}${NBSP}公分、手寬 ${width}${NBSP}公分估算；掌長為估計值。`,
+    `依你輸入的手長 ${length}${NBSP}公分、掌寬 ${width}${NBSP}公分估算；掌長為估計值。`,
   desktopHeading: "掃描你的手，或直接輸入尺寸",
   editNumbers: "修改數字",
   sendInvalid: "這組數字沒有儲存成功，請檢查數字或稍後再試。",
@@ -144,7 +151,8 @@ export const en: ManualEntryCopy = {
   lengthLabel: "Hand length (cm)",
   lengthHelp: "With a ruler: wrist crease to the tip of your middle finger",
   lengthPlaceholder: "e.g. 18.5",
-  widthLabel: "Hand width (cm)",
+  // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+  widthLabel: "Palm width (cm)",
   widthHelp:
     "With a ruler: across the knuckles at the base of the four fingers, the widest part of the palm",
   widthPlaceholder: "e.g. 8.2",
@@ -157,20 +165,25 @@ export const en: ManualEntryCopy = {
   closeSheet: "Close",
   errors: {
     lengthEmpty: "Enter your hand length, for example 18.5.",
-    widthEmpty: "Enter your hand width, for example 8.2.",
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+    widthEmpty: "Enter your palm width, for example 8.2.",
     notNumber: "Enter numbers only, for example 18.5.",
     tooManyDecimals: "Use at most one decimal, for example 18.5.",
     lengthRange: (min, max) =>
       `Hand length must be between ${min}${NBSP}and${NBSP}${max}${NBSP}cm.`,
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
     widthRange: (min, max) =>
-      `Hand width must be between ${min}${NBSP}and${NBSP}${max}${NBSP}cm.`,
+      `Palm width must be between ${min}${NBSP}and${NBSP}${max}${NBSP}cm.`,
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
     widthNarrowForLength: (length, min, max) =>
-      `Hand width must be between ${min}${NBSP}and${NBSP}${max}${NBSP}cm for a hand length of ${length}${NBSP}cm; this number is too small. Measure again, or scan your hand instead.`,
+      `Palm width must be between ${min}${NBSP}and${NBSP}${max}${NBSP}cm for a hand length of ${length}${NBSP}cm; this number is too small. Measure again, or scan your hand instead.`,
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
     widthWideForLength: (length, min, max) =>
-      `Hand width must be between ${min}${NBSP}and${NBSP}${max}${NBSP}cm for a hand length of ${length}${NBSP}cm; this number is too large. Measure again, or scan your hand instead.`,
+      `Palm width must be between ${min}${NBSP}and${NBSP}${max}${NBSP}cm for a hand length of ${length}${NBSP}cm; this number is too large. Measure again, or scan your hand instead.`,
   },
+  // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
   resultsNotice: (length, width) =>
-    `Estimated from the hand length of ${length}${NBSP}cm and hand width of ${width}${NBSP}cm you entered; palm length is an estimate.`,
+    `Estimated from the hand length of ${length}${NBSP}cm and palm width of ${width}${NBSP}cm you entered; palm length is an estimate.`,
   desktopHeading: "Scan your hand, or enter your size",
   editNumbers: "Change the numbers",
   sendInvalid:

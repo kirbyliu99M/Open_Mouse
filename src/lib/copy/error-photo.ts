@@ -97,9 +97,11 @@ export const zhTW: ErrorPhotoCopy = {
   sending: "傳送中…",
   expectedHeading: "你自己量到的數字（選填）",
   expectedLength: "手長（公分）",
-  expectedWidth: "手寬（公分）",
+  // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+  expectedWidth: "掌寬（公分）",
   expectedLengthInvalid: "手長請填 5 到 40 公分之間的數字。",
-  expectedWidthInvalid: "手寬請填 5 到 40 公分之間的數字。",
+  // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+  expectedWidthInvalid: "掌寬請填 5 到 40 公分之間的數字。",
   sentTitle: "已收到照片",
   copyCode: "複製刪除碼",
   copied: "已複製",
@@ -149,9 +151,11 @@ export const en: ErrorPhotoCopy = {
   sending: "Sending…",
   expectedHeading: "What you measured yourself (optional)",
   expectedLength: "Hand length (cm)",
-  expectedWidth: "Hand width (cm)",
+  // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+  expectedWidth: "Palm width (cm)",
   expectedLengthInvalid: "Hand length must be a number from 5 to 40 cm.",
-  expectedWidthInvalid: "Hand width must be a number from 5 to 40 cm.",
+  // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+  expectedWidthInvalid: "Palm width must be a number from 5 to 40 cm.",
   sentTitle: "Photo received",
   copyCode: "Copy code",
   copied: "Copied",

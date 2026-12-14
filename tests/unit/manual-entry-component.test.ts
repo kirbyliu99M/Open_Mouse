@@ -25,7 +25,7 @@ describe("the manual-entry panel (desktop presentation, first render)", () => {
 
   it("has visible labels, decimal keyboards and a unit for both numbers", () => {
     expect(html).toContain("手長");
-    expect(html).toContain("手寬");
+    expect(html).toContain("掌寬");
     expect([
       ...html.matchAll(/inputMode="decimal"|inputmode="decimal"/g),
     ]).toHaveLength(2);
@@ -33,7 +33,7 @@ describe("the manual-entry panel (desktop presentation, first render)", () => {
     expect(html).toContain("四指根部關節處，手掌最寬的地方");
     // The unit is part of each label, so it is in the accessible name.
     expect(html).toContain("手長（公分）</label>");
-    expect(html).toContain("手寬（公分）</label>");
+    expect(html).toContain("掌寬（公分）</label>");
     expect([...html.matchAll(/公分/g)].length).toBeGreaterThanOrEqual(2);
   });
 
@@ -107,7 +107,7 @@ describe("the manual-entry panel (desktop presentation, first render)", () => {
     expect(wrong).toContain("手長請輸入");
     expect(wrong).toContain('aria-invalid="true"');
     // The width was not started: nothing is said about it yet.
-    expect(wrong).not.toContain("請輸入手寬");
+    expect(wrong).not.toContain("請輸入掌寬");
     expect(wrong).toMatch(/<button[^>]*type="submit"[^>]*aria-disabled="true"/);
   });
 });

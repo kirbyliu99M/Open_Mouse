@@ -17,7 +17,7 @@ const result = (page: Page) => page.getByTestId("demo-used");
 
 async function fill(scope: Locator, length: string, width: string) {
   await scope.getByLabel("Hand length").fill(length);
-  await scope.getByLabel("Hand width").fill(width);
+  await scope.getByLabel("Palm width").fill(width);
 }
 
 test.describe("typed hand length and width", () => {
@@ -66,7 +66,7 @@ test.describe("typed hand length and width", () => {
     await page.goto(URL);
     const form = panel(page);
     const length = form.getByLabel("Hand length");
-    const width = form.getByLabel("Hand width");
+    const width = form.getByLabel("Palm width");
 
     // Nothing is flagged while the first digits are being typed.
     await length.fill("2");
@@ -101,7 +101,7 @@ test.describe("typed hand length and width", () => {
     await expect(width).toHaveAttribute("aria-invalid", "true");
     await expect(
       form.getByText(
-        /Hand width must be between 7\.1.and.10\.3.cm for a hand length of 18\.5.cm; this number is too small/,
+        /Palm width must be between 7\.1.and.10\.3.cm for a hand length of 18\.5.cm; this number is too small/,
       ),
     ).toBeVisible();
     await width.fill("10.4");
@@ -351,7 +351,7 @@ test.describe("typed hand length and width", () => {
     await page.goto(URL);
     const form = panel(page);
     const length = form.getByLabel("Hand length");
-    const width = form.getByLabel("Hand width");
+    const width = form.getByLabel("Palm width");
     const use = form.getByRole("button", { name: "Confirm" });
     await length.focus();
     await page.keyboard.press("Enter");
@@ -363,7 +363,7 @@ test.describe("typed hand length and width", () => {
       form.getByText("Enter your hand length, for example 18.5."),
     ).toBeVisible();
     await expect(
-      form.getByText("Enter your hand width, for example 8.2."),
+      form.getByText("Enter your palm width, for example 8.2."),
     ).toBeVisible();
     // The first problem in the order of the form is the hand.
     await expect(form.getByRole("radio", { name: "Left hand" })).toBeFocused();
@@ -438,7 +438,7 @@ test.describe("typed hand length and width", () => {
       panel(page).getByRole("textbox", { name: "Hand length (cm)" }),
     ).toBeVisible();
     await expect(
-      panel(page).getByRole("textbox", { name: "Hand width (cm)" }),
+      panel(page).getByRole("textbox", { name: "Palm width (cm)" }),
     ).toBeVisible();
     await handle(page).click();
     await expect(sheet(page)).toHaveAccessibleDescription(
@@ -462,7 +462,7 @@ test.describe("typed hand length and width", () => {
     await expect(sheet(page).getByLabel("Hand length (cm)")).toHaveValue(
       "19.0",
     );
-    await expect(sheet(page).getByLabel("Hand width (cm)")).toHaveValue("8.5");
+    await expect(sheet(page).getByLabel("Palm width (cm)")).toHaveValue("8.5");
     await expect(sheet(page).getByLabel("Left hand")).toBeChecked();
     await sheet(page).getByRole("button", { name: "Confirm" }).click();
     await expect(result(page)).toContainText("sheet: left, length 190 mm");
@@ -483,7 +483,7 @@ test.describe("typed hand length and width", () => {
       sheet(page).getByRole("button", { name: "Cancel" }),
     ).toBeInViewport({ ratio: 1 });
     // The fields above are still reachable by scrolling the body.
-    await sheet(page).getByLabel("Hand width (cm)").scrollIntoViewIfNeeded();
+    await sheet(page).getByLabel("Palm width (cm)").scrollIntoViewIfNeeded();
     await expect(use).toBeInViewport({ ratio: 1 });
   });
 
@@ -524,7 +524,7 @@ test.describe("typed hand length and width", () => {
     await form.getByLabel("Right hand").check();
     await expect(form.getByRole("button", { name: "Confirm" })).toBeEnabled();
     await form.getByLabel("Hand length").fill("18.");
-    await form.getByLabel("Hand width").focus();
+    await form.getByLabel("Palm width").focus();
     await expect(
       form.getByText("Enter numbers only, for example 18.5."),
     ).toBeVisible();
@@ -571,7 +571,7 @@ test.describe("typed hand length and width", () => {
     const targets = [
       handle(page),
       panel(page).getByLabel("Hand length"),
-      panel(page).getByLabel("Hand width"),
+      panel(page).getByLabel("Palm width"),
       panel(page).getByRole("radio", { name: "Left hand" }),
       panel(page).getByRole("button", { name: "Confirm" }),
     ];

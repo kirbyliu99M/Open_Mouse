@@ -102,7 +102,7 @@ async function typePair(
   width: string,
 ) {
   await scope.getByLabel("Hand length").fill(length);
-  await scope.getByLabel("Hand width").fill(width);
+  await scope.getByLabel("Palm width").fill(width);
   await scope.getByRole("radio", { name: hand }).check();
 }
 
@@ -283,7 +283,7 @@ test.describe("phone: the handle, the sheet, the grip and thickness pages", () =
     // ...and the results page says so, in the typed numbers.
     await expect(
       page.getByText(
-        "Estimated from the hand length of 18.5 cm and hand width of 8.2 cm you entered; palm length is an estimate.",
+        "Estimated from the hand length of 18.5 cm and palm width of 8.2 cm you entered; palm length is an estimate.",
       ),
     ).toBeVisible();
   });
@@ -321,12 +321,12 @@ test.describe("phone: the handle, the sheet, the grip and thickness pages", () =
     await expect(entrySheet(page).getByLabel("Hand length")).toHaveValue(
       "18.5",
     );
-    await expect(entrySheet(page).getByLabel("Hand width")).toHaveValue("8.2");
+    await expect(entrySheet(page).getByLabel("Palm width")).toHaveValue("8.2");
     await expect(
       entrySheet(page).getByRole("radio", { name: "Right hand" }),
     ).toBeChecked();
     // Edit a number and go on: the grip chosen before is still chosen.
-    await entrySheet(page).getByLabel("Hand width").fill("8.4");
+    await entrySheet(page).getByLabel("Palm width").fill("8.4");
     await entrySheet(page).getByRole("button", { name: "Confirm" }).click();
     await expect(
       gripPage(page).getByRole("radio", { name: /^Fingertip/ }),
@@ -542,7 +542,7 @@ test.describe("desktop: the form next to the QR card", () => {
     await gripPage(page).getByRole("button", { name: "Back" }).click();
     await expect(gripPage(page)).toBeHidden();
     await expect(panel(page).getByLabel("Hand length")).toHaveValue("19.0");
-    await expect(panel(page).getByLabel("Hand width")).toHaveValue("8.5");
+    await expect(panel(page).getByLabel("Palm width")).toHaveValue("8.5");
     await panel(page).getByRole("button", { name: "Confirm" }).click();
     await gripPage(page).getByRole("radio", { name: /^Palm/ }).check();
     await gripPage(page).getByRole("button", { name: "Confirm" }).click();
@@ -698,7 +698,7 @@ test.describe("desktop: the panel's colours, focus and the required grip page", 
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/scan/easy");
     await panel(page).getByLabel("Hand length").fill("5");
-    await panel(page).getByLabel("Hand width").focus();
+    await panel(page).getByLabel("Palm width").focus();
     const error = panel(page).locator(".manualEntry-error").first();
     await expect(error).toBeVisible();
     const style = await error.evaluate((el) => {

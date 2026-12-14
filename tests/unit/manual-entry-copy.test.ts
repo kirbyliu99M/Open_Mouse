@@ -52,7 +52,7 @@ describe("manual entry copy", () => {
     expect(zhTW.use).toBe("確認");
     expect(zhTW.cancel).toBe("取消");
     // No sentence that says it replaces the scan; the numbers are for the mouse hand.
-    expect(zhTW.intro).toBe("不用掃描，直接輸入手長與手寬。");
+    expect(zhTW.intro).toBe("不用掃描，直接輸入手長與掌寬。");
     expect(zhTW.handHelp).toBe("請量你握滑鼠的那隻手。");
     expect(en.handHelp).toBe("Measure the hand you hold the mouse with.");
     for (const text of [zhTW.intro, en.intro])
@@ -61,9 +61,9 @@ describe("manual entry copy", () => {
 
   it("names the unit in each label, so it is in the accessible name", () => {
     expect(zhTW.lengthLabel).toBe("手長（公分）");
-    expect(zhTW.widthLabel).toBe("手寬（公分）");
+    expect(zhTW.widthLabel).toBe("掌寬（公分）");
     expect(en.lengthLabel).toBe("Hand length (cm)");
-    expect(en.widthLabel).toBe("Hand width (cm)");
+    expect(en.widthLabel).toBe("Palm width (cm)");
   });
 
   it("gives one ruler measuring line per field, in both languages", () => {
@@ -114,7 +114,7 @@ describe("manual entry copy", () => {
 
   it("states the disclosure with the typed numbers, a unit joined by a no-break space", () => {
     expect(zhTW.resultsNotice("18.5", "8.2")).toBe(
-      `依你輸入的手長 18.5${NBSP}公分、手寬 8.2${NBSP}公分估算；掌長為估計值。`,
+      `依你輸入的手長 18.5${NBSP}公分、掌寬 8.2${NBSP}公分估算；掌長為估計值。`,
     );
     // Like the neighbouring typed-length note, it ends with a full stop.
     expect(zhTW.resultsNotice("18.5", "8.2").endsWith("。")).toBe(true);
@@ -127,16 +127,16 @@ describe("manual entry copy", () => {
 
   it("states the width a length needs as a requirement, not as what is usual", () => {
     expect(zhTW.errors.widthNarrowForLength("18.5", "7.1", "10.3")).toContain(
-      "手寬需在",
+      "掌寬需在",
     );
     expect(zhTW.errors.widthWideForLength("18.5", "7.1", "10.3")).toContain(
-      "手寬需在",
+      "掌寬需在",
     );
     for (const text of [
       en.errors.widthNarrowForLength("18.5", "7.1", "10.3"),
       en.errors.widthWideForLength("18.5", "7.1", "10.3"),
     ])
-      expect(text).toContain("Hand width must be between");
+      expect(text).toContain("Palm width must be between");
     for (const text of allStrings(zhTW)) expect(text).not.toContain("通常");
     for (const text of allStrings(en)) expect(text).not.toMatch(/usually/);
   });

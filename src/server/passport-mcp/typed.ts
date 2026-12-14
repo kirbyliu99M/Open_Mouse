@@ -190,25 +190,15 @@ export function typedOwnedScan(t: TypedHand): OwnedScan {
 /** candidate, 未拍板 (2026-12-15): says the typed sizes were not a scan and are not kept. */
 export const TYPED_NOT_SCAN = "這次不是用掃描結果，輸入的數字也不會存檔。";
 
-const NBSP = "\u00a0";
-
 /**
- * The results page's manual-entry sentence (`resultsNotice`, the same
- * centimetre formatting and no-break spaces) with one word changed: 掌寬, not
- * 手寬, because the connector names that measure 掌寬 everywhere else (its
- * inputs, errors, instructions and hand profile), and one answer must not
- * use two words for it (fixer 2026-12-15). The site's form still says 手寬:
- * a site-wide word choice is Kirby's. candidate, 未拍板 (2026-12-15).
- */
-export const typedSizeSentence = (lengthCm: string, widthCm: string) =>
-  `依你輸入的手長 ${lengthCm}${NBSP}公分、掌寬 ${widthCm}${NBSP}公分估算；掌長為估計值。`;
-
-/**
- * The line `recommend` / `check_fit` add when they used typed sizes:
- * `typedSizeSentence` plus `TYPED_NOT_SCAN`. candidate, 未拍板 (2026-12-15).
+ * The line `recommend` / `check_fit` add when they used typed sizes: the
+ * results page's own manual-entry sentence (`resultsNotice`, the same
+ * centimetre formatting and no-break spaces; it says 掌寬 since Kirby's
+ * decision 5, 2026-12-15, so the connector no longer swaps the word) plus
+ * `TYPED_NOT_SCAN`. candidate, 未拍板 (2026-12-15).
  */
 export function typedNoteOf(t: TypedHand): string {
-  return `${typedSizeSentence(
+  return `${MANUAL_ZH.resultsNotice(
     formatCentimetres(t.handLengthMm),
     formatCentimetres(t.palmWidthMm),
   )}${TYPED_NOT_SCAN}`;

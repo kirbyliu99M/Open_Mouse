@@ -94,11 +94,14 @@ export const zhTW: FaqCopy = {
   },
   manual: {
     q: "沒辦法掃描，可以自己輸入手的尺寸嗎？",
-    a: "可以。在掃描畫面選「改用輸入數字」，輸入手長與手寬（公分），再選擇你的握法即可。掌長會用平均比例估算。",
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+    a: "可以。在掃描畫面選「改用輸入數字」，輸入手長與掌寬（公分），再選擇你的握法即可。掌長會用平均比例估算。",
   },
   howToMeasure: {
-    q: "手長和手寬要怎麼量？",
-    a: "手長：從手腕橫紋量到中指指尖。手寬：量四指根部關節處，也就是手掌最寬的地方。請量你握滑鼠的那隻手。",
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+    q: "手長和掌寬要怎麼量？",
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+    a: "手長：從手腕橫紋量到中指指尖。掌寬：量四指根部關節處，也就是手掌最寬的地方。請量你握滑鼠的那隻手。",
   },
   grips: {
     q: "趴握、抓握、指握有什麼不同？",
@@ -167,11 +170,14 @@ export const en: FaqCopy = {
   },
   manual: {
     q: "Can I type my hand size instead of scanning?",
-    a: "Yes. On the scan screen choose to enter numbers, type your hand length and hand width in centimetres, then pick your grip. Palm length is then estimated from an average ratio.",
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+    a: "Yes. On the scan screen choose to enter numbers, type your hand length and palm width in centimetres, then pick your grip. Palm length is then estimated from an average ratio.",
   },
   howToMeasure: {
-    q: "How do I measure hand length and width?",
-    a: "Hand length: from the crease at your wrist to the tip of your middle finger. Hand width: across the knuckles at the base of your four fingers, the widest part of the palm. Measure the hand you use the mouse with.",
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+    q: "How do I measure hand length and palm width?",
+    // 掌寬 / palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+    a: "Hand length: from the crease at your wrist to the tip of your middle finger. Palm width: across the knuckles at the base of your four fingers, the widest part of the palm. Measure the hand you use the mouse with.",
   },
   grips: {
     q: "What is the difference between palm, claw and fingertip grip?",
