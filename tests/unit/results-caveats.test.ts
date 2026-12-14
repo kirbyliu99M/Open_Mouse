@@ -11,7 +11,6 @@ import {
   CAVEAT_CODES,
   CAVEAT_MAX,
   CAVEAT_STRONG_BELOW,
-  HUMP_NEAR_MIN,
   NEAR_BANDS,
   NEAR_CODES,
   NEAR_MIN,
@@ -22,7 +21,6 @@ import {
   caveatLevelOf,
   caveatSentence,
   caveatsOf,
-  nearMinOf,
   nearReasonOf,
   reasonSentence,
   reasonsOf,
@@ -38,7 +36,9 @@ import {
   G4_V1,
   G703_175_80_V1,
   G703_185_84_V1,
+  HASTE_2_MINI_175_76_V1_HUMP1,
   MM720_160_82_V3_MILD_ONLY,
+  MX_ANYWHERE_3S_182_70_V3_NULL_HUMP,
   REDRAGON_M813_189_80_V1,
   X2F_160_70_V1_MILD_ONLY,
   caveatEntry,
@@ -387,7 +387,7 @@ describe("near reason (candidate, 未拍板 2026-12-14)", () => {
     ]);
   });
 
-  it("Keychron G4 172/70, v3 palm: a hump two steps off (81) is never the reason", () => {
+  it("Keychron G4 172/70, v3 palm: a hump mismatch (81) is never the reason", () => {
     expect(reasons(G4_172_70_V3_PALM_HUMP2)).toEqual([
       ["length", "length_long", true],
     ]);
@@ -420,9 +420,12 @@ describe("near reason (candidate, 未拍板 2026-12-14)", () => {
     expect(reasons(at(85))).toEqual([["gripWidth", "width_narrow", true]]);
   });
 
-  it("the hump counts only one step off (85 yes, 84 no)", () => {
-    const hump = (score: number) =>
-      caveatEntry(
+  // Review 2026-12-14 (candidate, 未拍板): the engine calls the hump a
+  // mismatch and the 詳細 line says 「不太相符」, so it stays a caveat at any
+  // score, never a 「大致相符」 reason.
+  it("a hump mismatch is never a near reason, at any score; it stays a caveat", () => {
+    for (const score of [70, 84, 85, 95]) {
+      const e = caveatEntry(
         {
           length: sub(50, 0.3, "length_long"),
           gripWidth: sub(50, 0.25, "width_narrow"),
@@ -430,11 +433,39 @@ describe("near reason (candidate, 未拍板 2026-12-14)", () => {
         },
         75,
       );
-    expect(reasons(hump(85))).toEqual([
-      ["heightHump", "hump_mismatch_grip", true],
+      expect(reasonsOf(e), String(score)).toEqual([]);
+      expect(graded(e), String(score)).toContainEqual(["heightHump", "mild"]);
+    }
+    expect(
+      (NEAR_CODES as readonly string[]).includes("hump_mismatch_grip"),
+    ).toBe(false);
+  });
+
+  it("HyperX Pulsefire Haste 2 Mini 175/76, v1 claw, good: grip width, and the hump stays a 小提醒", () => {
+    expect(reasons(HASTE_2_MINI_175_76_V1_HUMP1)).toEqual([
+      ["gripWidth", "width_narrow", true],
     ]);
-    expect(reasonsOf(hump(84))).toEqual([]);
-    expect(graded(hump(84))).toContainEqual(["heightHump", "mild"]);
+    expect(list(HASTE_2_MINI_175_76_V1_HUMP1)).toEqual([
+      ["length", "strong"],
+      ["heightHump", "mild"],
+    ]);
+  });
+
+  it("Logitech MX Anywhere 3S 182/70, v3 fingertip, hump not rated: the height reason names height only", () => {
+    expect(reasons(MX_ANYWHERE_3S_182_70_V3_NULL_HUMP)).toEqual([
+      ["heightHump", "height_high", true],
+    ]);
+    const [r] = reasonsOf(MX_ANYWHERE_3S_182_70_V3_NULL_HUMP);
+    expect(reasonSentence(r!, zhTW)).toBe("高度和你的手大致相符。");
+    expect(reasonSentence(r!, zhTW)).not.toContain("駝峰");
+    expect(reasonSentence(r!, en)).toBe(
+      "The height roughly matches your hand.",
+    );
+    expect(reasonSentence(r!, en)).not.toMatch(/hump/i);
+    expect(list(MX_ANYWHERE_3S_182_70_V3_NULL_HUMP)).toEqual([
+      ["length", "mild"],
+      ["gripWidth", "mild"],
+    ]);
   });
 
   it("never turns a strong caveat into a reason", () => {
@@ -501,8 +532,9 @@ describe("near reason (candidate, 未拍板 2026-12-14)", () => {
             const near = nearReasonOf(e);
             if (near) {
               expect(e.subscores[near.subscore].score!).toBeGreaterThanOrEqual(
-                nearMinOf(near.code),
+                NEAR_MIN,
               );
+              expect(near.code).not.toBe("hump_mismatch_grip");
             }
           }
         }
@@ -512,7 +544,6 @@ describe("near reason (candidate, 未拍板 2026-12-14)", () => {
 
   it("constants", () => {
     expect(NEAR_MIN).toBe(CAVEAT_STRONG_BELOW);
-    expect(HUMP_NEAR_MIN).toBe(85);
     expect(NEAR_BANDS).toEqual(["very_good", "good"]);
     for (const code of NEAR_SIZE_CODES) {
       expect((CAVEAT_CODES as readonly string[]).includes(code)).toBe(true);

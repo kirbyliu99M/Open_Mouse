@@ -167,7 +167,7 @@ describe("buildAnalysisInput — band and impact", () => {
   // candidate, 未拍板 (2026-12-14): a very good pick with no positive code
   // gets one near reason on its first qualifying sub-score (here `length`):
   // the impactNear sentence and no caveat grade there.
-  it.each(NEAR_CODES.filter((c) => c !== "hump_mismatch_grip"))(
+  it.each([...NEAR_CODES])(
     "a very good pick whose sub-scores all carry %s at score 80 gets the near sentence on the first one",
     (code: NearCode) => {
       const { subscores, strengthOrder } = inputFor(entryWith(code))
@@ -178,7 +178,9 @@ describe("buildAnalysisInput — band and impact", () => {
     },
   );
 
-  it("a hump two steps off (score 80) is never a near reason", () => {
+  // Review 2026-12-14 (candidate, 未拍板): a hump mismatch is never a near
+  // reason at any score; it stays a caveat.
+  it("a hump mismatch (score 80) is never a near reason", () => {
     const top = inputFor(entryWith("hump_mismatch_grip")).topPicks[0]!;
     expect(top.strengthOrder).toEqual([]);
     expect(top.subscores.length.impact).toBe(en.impactMild.hump_mismatch_grip);
@@ -711,12 +713,10 @@ describe("buildFallbackOutput — use-experience wording", () => {
           NO_REASONS_EN;
         // Near reason (candidate, 未拍板 2026-12-14): a good / very good pick
         // with no positive code gets the first sub-score's impactNear
-        // sentence (score 80 qualifies, except a hump, which needs 85). The
-        // other five sub-scores keep the code, so the shown caveat stays.
+        // sentence (score 80 qualifies; a hump mismatch is not a near code).
+        // The other five sub-scores keep the code, so the shown caveat stays.
         const near =
-          total >= 70 &&
-          (NEAR_CODES as readonly ReasonCode[]).includes(code) &&
-          code !== "hump_mismatch_grip"
+          total >= 70 && (NEAR_CODES as readonly ReasonCode[]).includes(code)
             ? en.impactNear[code as NearCode]
             : null;
         if (side === "helpful") {

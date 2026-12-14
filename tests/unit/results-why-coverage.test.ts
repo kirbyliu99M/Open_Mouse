@@ -8,17 +8,16 @@
  * this runs the real engines on the seed catalogue over a standard hand grid:
  * v1, v2, v3 x hand length {165, 175, 185, 195} x palm width {76, 82, 88} x
  * grip {claw, palm, fingertip, unstated}, palm length = round(0.57 x hand
- * length), right hand. The catalogue rows are mapped the same way as the
- * 2026-12-14 review scripts (`why-fix/judge/beforeafter.mts`).
+ * length), right hand. Catalogue rows are mapped to `CatalogueMouse` below
+ * (listed rows only, first row per slug).
  */
 import { describe, expect, it } from "vitest";
 import catalogueJson from "../../src/db/seed/catalogue.json";
 import type { FitEntry, GripStyle } from "../../src/lib/contracts/fit";
 import { bandOf } from "../../src/lib/fit/bands";
 import {
-  HUMP_NEAR_MIN,
   NEAR_BANDS,
-  nearMinOf,
+  NEAR_MIN,
   reasonsOf,
   shownCaveats,
 } from "../../src/lib/results/caveats";
@@ -113,10 +112,8 @@ describe("why coverage on the seed catalogue (candidate, 未拍板 2026-12-14)",
           expect(caveats.has(r.subscore), e.mouse.slug).toBe(false);
           if (r.near) {
             const score = e.subscores[r.subscore].score!;
-            expect(score).toBeGreaterThanOrEqual(nearMinOf(r.code));
-            if (r.code === "hump_mismatch_grip") {
-              expect(score).toBeGreaterThanOrEqual(HUMP_NEAR_MIN);
-            }
+            expect(score).toBeGreaterThanOrEqual(NEAR_MIN);
+            expect(r.code).not.toBe("hump_mismatch_grip");
           }
         }
         if (band !== null && NEAR_BANDS.includes(band)) {

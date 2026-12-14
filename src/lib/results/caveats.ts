@@ -8,8 +8,14 @@
  *
  * Reads the DISPLAYED sub-scores (`entry.subscores`: the grip used, the true
  * targets), never the ranking ones. `total` is read for one thing only: its
- * band (`bandOf`, the band every surface shows), which decides whether a
- * "near" reason is added (below). Scores grade and order; nothing returned
+ * band (`bandOf`), which decides whether a "near" reason is added (below).
+ * In range that is the band every surface shows. When the hand is outside
+ * the catalogue's length range (`coverage.lengthOutOfRange`, scoresHidden)
+ * no band is shown and `total` is the edge-clamped value the engine sorted
+ * by, so the near gate reads that value there; the reason itself is still
+ * true to its own sub-score, and every surface makes the same call.
+ * Candidate, 未拍板 (2026-12-14): Kirby to confirm this gate for out-of-range
+ * hands. Scores grade and order; nothing returned
  * carries a number (hard rule 2 for the connector). Unscored modes
  * (scoresHidden) follow the same rule: the sentences hold in every mode, so
  * the same mouse says the same thing everywhere.
@@ -17,7 +23,7 @@
  * Near reason (2026-12-14, candidate, 未拍板; Kirby's connector test: a
  * 適合你 mouse came back with no reason): an entry in a `NEAR_BANDS` band with
  * no positive code gets ONE "roughly matches" reason (`nearReasonOf`): the
- * best `NEAR_CODES` sub-score at or above `nearMinOf(code)`, size codes
+ * best `NEAR_CODES` sub-score at or above `NEAR_MIN`, size codes
  * (`NEAR_SIZE_CODES`) before the others (`NEAR_OTHER_CODES`), then highest
  * score, heavier weight, SUBSCORES order. That sub-score is then a reason and
  * no longer a caveat (`caveatsOf` drops it), so a dimension is never both. It
@@ -103,6 +109,9 @@ type Scored = Pick<FitEntry, "subscores" | "total">;
 
 /**
  * Near-reason size codes, tried first. candidate, 未拍板 (2026-12-14).
+ * `hump_mismatch_grip` is not one (review 2026-12-14): the engine calls the
+ * hump a mismatch, and the 詳細 line for that code says 「不太相符」, so a
+ * 「大致相符」 reason would contradict it on the same page. It stays a caveat.
  */
 export const NEAR_SIZE_CODES = [
   "length_short",
@@ -111,12 +120,12 @@ export const NEAR_SIZE_CODES = [
   "width_wide",
   "height_low",
   "height_high",
-  "hump_mismatch_grip",
 ] as const satisfies readonly CaveatCode[];
 /**
  * Near-reason other codes, tried after the size codes. Never a reason:
- * `thumb_rest_missing`, `flare_crowds_fingers`, `thumb_rest_unneeded`,
- * `no_preference`, `descriptor_unknown`. candidate, 未拍板 (2026-12-14).
+ * `hump_mismatch_grip`, `thumb_rest_missing`, `flare_crowds_fingers`,
+ * `thumb_rest_unneeded`, `no_preference`, `descriptor_unknown`. candidate,
+ * 未拍板 (2026-12-14).
  */
 export const NEAR_OTHER_CODES = [
   "weight_heavier",
@@ -127,14 +136,11 @@ export const NEAR_OTHER_CODES = [
 /** candidate, 未拍板 (2026-12-14). */
 export const NEAR_CODES = [...NEAR_SIZE_CODES, ...NEAR_OTHER_CODES] as const;
 export type NearCode = (typeof NEAR_CODES)[number];
-/** candidate, 未拍板 (2026-12-14): a strong caveat is never a reason. */
-export const NEAR_MIN = CAVEAT_STRONG_BELOW;
 /**
- * candidate, 未拍板 (2026-12-14): the hump counts as matching only when it is
- * one step off (one step off is always >= 85, two steps at most
- * 0.6 x 100 + 0.4 x 60 = 84).
+ * The lowest sub-score a near code needs to be a reason: a strong caveat is
+ * never a reason. candidate, 未拍板 (2026-12-14).
  */
-export const HUMP_NEAR_MIN = 85;
+export const NEAR_MIN = CAVEAT_STRONG_BELOW;
 /** Bands that get a near reason. candidate, 未拍板 (2026-12-14). */
 export const NEAR_BANDS: readonly FitBand[] = ["very_good", "good"];
 
@@ -145,11 +151,6 @@ const NEAR_CODE_SET: ReadonlySet<ReasonCode> = new Set<ReasonCode>(NEAR_CODES);
 
 function isNearCode(code: ReasonCode): code is NearCode {
   return NEAR_CODE_SET.has(code);
-}
-
-/** The lowest sub-score a near code needs to be a reason. candidate, 未拍板 (2026-12-14). */
-export function nearMinOf(code: NearCode): number {
-  return code === "hump_mismatch_grip" ? HUMP_NEAR_MIN : NEAR_MIN;
 }
 
 /**
@@ -218,7 +219,7 @@ export function strengthsOf(entry: WithSubscores): Strength[] {
 /**
  * The one "roughly matches" reason, or null. Only for an entry whose band is
  * in `NEAR_BANDS` and that has no strength; the sub-score must have a
- * `NEAR_CODES` code at or above `nearMinOf(code)`. Size codes first, then the
+ * `NEAR_CODES` code at or above `NEAR_MIN`. Size codes first, then the
  * others; within a tier highest score, heavier weight, SUBSCORES order (the
  * `strengthsOf` tie-break). Does not call `caveatsOf` (that calls this).
  * candidate, 未拍板 (2026-12-14).
@@ -233,7 +234,7 @@ export function nearReasonOf(
   const best = rowsOf(entry)
     .filter(
       (r): r is Row & { code: NearCode } =>
-        isNearCode(r.code) && r.score >= nearMinOf(r.code),
+        isNearCode(r.code) && r.score >= NEAR_MIN,
     )
     .sort(
       (a, b) =>

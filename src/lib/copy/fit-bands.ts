@@ -124,9 +124,10 @@ export const zhTW: FitBandCopy = {
     length_long: "長度和你的手大致相符。",
     width_narrow: "握寬和你的手大致相符。",
     width_wide: "握寬和你的手大致相符。",
-    height_low: "高度與駝峰和你的手大致相符。",
-    height_high: "高度與駝峰和你的手大致相符。",
-    hump_mismatch_grip: "高度與駝峰和你的手大致相符。",
+    // candidate, 未拍板 (2026-12-14): height only. A height code can come
+    // from a mouse whose hump is not rated, so the hump is never claimed.
+    height_low: "高度和你的手大致相符。",
+    height_high: "高度和你的手大致相符。",
     weight_heavier: "重量接近你選的範圍。",
     weight_lighter: "重量接近你選的範圍。",
     flare_neutral: "前端不會擠到手指。",
@@ -229,9 +230,9 @@ export const en: FitBandCopy = {
     length_long: "The length roughly matches your hand.",
     width_narrow: "The grip width roughly matches your hand.",
     width_wide: "The grip width roughly matches your hand.",
-    height_low: "The height and hump roughly match your hand.",
-    height_high: "The height and hump roughly match your hand.",
-    hump_mismatch_grip: "The height and hump roughly match your hand.",
+    // candidate, 未拍板 (2026-12-14): height only (see zh-TW).
+    height_low: "The height roughly matches your hand.",
+    height_high: "The height roughly matches your hand.",
     weight_heavier: "The weight is close to the range you chose.",
     weight_lighter: "The weight is close to the range you chose.",
     flare_neutral: "The front does not crowd your fingers.",

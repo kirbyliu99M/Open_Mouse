@@ -72,17 +72,20 @@ describe("zh-TW hump term", () => {
       expect(strings(reasons[key]).join(""), key).toContain(TERM);
   });
 
-  it("fit-bands: the hump impacts and the low-height line name the 駝峰", () => {
+  it("fit-bands: the hump impacts and the low-height line name the 駝峰; height near reasons do not", () => {
     const impact = zh("fit-bands").impact as Record<string, string>;
     for (const key of ["hump_matches_grip", "hump_mismatch_grip", "height_low"])
       expect(impact[key], key).toContain(TERM);
     // The mild hump caveat (2026-12-14, candidate) too.
     const mild = zh("fit-bands").impactMild as Record<string, string>;
     expect(mild.hump_mismatch_grip).toContain(TERM);
-    // The near reasons for the height-and-hump sub-score (candidate, 未拍板 2026-12-14).
+    // The near reasons for a height code claim height only, never the hump:
+    // a height code can come from a mouse whose hump is not rated
+    // (candidate, 未拍板 2026-12-14).
     const near = zh("fit-bands").impactNear as Record<string, string>;
-    for (const key of ["height_low", "height_high", "hump_mismatch_grip"])
-      expect(near[key], key).toContain(TERM);
+    for (const key of ["height_low", "height_high"])
+      expect(near[key], key).not.toContain(TERM);
+    expect(near).not.toHaveProperty("hump_mismatch_grip");
   });
 
   it("results-screens: the height-and-hump label names the 駝峰", () => {

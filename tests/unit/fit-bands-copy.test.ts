@@ -176,7 +176,7 @@ describe("fit-band copy — keys", () => {
 describe.each(LANGUAGES)("fit-band copy — %s", (_name, copy) => {
   const strings = allStrings(copy);
 
-  it("counts every string it should (4 bands x 2, 23 codes, 11 mild, 11 near, 1 no-caveat meaning, 2 labels, 1 caveat)", () => {
+  it("counts every string it should (4 bands x 2, 23 codes, 11 mild, 10 near, 1 no-caveat meaning, 2 labels, 1 caveat)", () => {
     expect(strings).toHaveLength(
       FIT_BANDS.length * 2 +
         REASON_CODES.length +
@@ -186,7 +186,7 @@ describe.each(LANGUAGES)("fit-band copy — %s", (_name, copy) => {
         CAVEAT_LEVELS.length +
         1,
     );
-    expect(strings).toHaveLength(57);
+    expect(strings).toHaveLength(56);
     expect(REASON_CODES).toHaveLength(23);
   });
 

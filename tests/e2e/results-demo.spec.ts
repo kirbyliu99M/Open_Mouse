@@ -67,7 +67,9 @@ test.describe("/results/demo", () => {
     // two of the six (length 70 length_long, thumb 60 thumb_rest_supports;
     // the other four are null). The shared rule (src/lib/results/caveats.ts,
     // 2026-12-14) puts only positive codes under "Why this mouse"
-    // (`reasonsOf`): the thumb line. The length line is a caveat, shown by
+    // (`reasonsOf`; a near reason is added only for good / very good picks
+    // with none, and this fixture is fair): the thumb line. The length line
+    // is a caveat, shown by
     // `CaveatList` as a small note (70 is at the strong/mild cut, so mild).
     await expect(page.getByText("Why it fits")).toHaveCount(0);
     await expect(page.locator(".results-why-list li")).toHaveCount(1);

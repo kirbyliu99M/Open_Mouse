@@ -200,6 +200,44 @@ export const REDRAGON_M813_189_80_V1 = caveatEntry(
   "redragon-m813-pro",
 );
 
+/**
+ * Logitech MX Anywhere 3S, hand 182 / 104 / 70, v3, fingertip stated: good
+ * (81), rank 2. Its hump is not rated (`humpPlacement` null), so heightHump
+ * is height only and its near reason must not claim the hump (review
+ * 2026-12-14).
+ */
+export const MX_ANYWHERE_3S_182_70_V3_NULL_HUMP = caveatEntry(
+  {
+    length: sub(77, 0.3, "length_short"),
+    gripWidth: sub(74, 0.125, "width_narrow"),
+    heightHump: sub(88, 0.2, "height_high"),
+    frontFlare: sub(null, 0.1, "descriptor_unknown"),
+    thumb: sub(85, 0.1, "thumb_neutral"),
+    weight: sub(null, 0.05, "no_preference"),
+  },
+  81,
+  "logitech-mx-anywhere-3s",
+);
+
+/**
+ * HyperX Pulsefire Haste 2 Mini, hand 175 / 100 / 76, v1, claw stated: good
+ * (71). The hump is one step off (86, hump_mismatch_grip): the 詳細 line says
+ * it does not match, so it is never a near reason; grip width is (review
+ * 2026-12-14).
+ */
+export const HASTE_2_MINI_175_76_V1_HUMP1 = caveatEntry(
+  {
+    length: sub(52, 0.3, "length_long"),
+    gripWidth: sub(72, 0.25, "width_narrow"),
+    heightHump: sub(86, 0.2, "hump_mismatch_grip"),
+    frontFlare: sub(80, 0.1, "flare_neutral"),
+    thumb: sub(85, 0.1, "thumb_neutral"),
+    weight: sub(null, 0.05, "no_preference"),
+  },
+  71,
+  "hyperx-pulsefire-haste-2-mini",
+);
+
 export const REPRODUCTIONS = {
   G4_V1,
   G703_185_84_V1,
@@ -211,4 +249,6 @@ export const REPRODUCTIONS = {
   G4_174_70_V3_PALM,
   G4_172_70_V3_PALM_HUMP2,
   REDRAGON_M813_189_80_V1,
+  MX_ANYWHERE_3S_182_70_V3_NULL_HUMP,
+  HASTE_2_MINI_175_76_V1_HUMP1,
 } as const;
