@@ -147,15 +147,13 @@ function imageParts(images: ImageInput[]): Part[] {
 
 /**
  * Real Gemini implementation, using `@google/genai`. Model from
- * `GEMINI_MODEL` (default `gemini-4-hydrogen`), key from `GEMINI_API_KEY`.
+ * `GEMINI_MODEL` (default `gemini-3.8-flash`), key from `GEMINI_API_KEY`.
  * This is a closed-vocabulary classification task, not a reasoning one.
  *
- * Thinking is `ThinkingLevel.LOW`, the lowest level `gemini-4-hydrogen`
- * offers (low/medium/high/xhigh, per the 2026-12-14 brief; not yet checked
- * against the live API). The SDK's types also offer `MINIMAL`, but the live
- * API rejected it for the previous default, `gemini-3.8-flash` — "Thinking
- * level MINIMAL is not supported for this model" (400, verified against the
- * API on 2026-09-23) — and that error took the
+ * Thinking is `ThinkingLevel.LOW`, the lowest level `gemini-3.8-flash`
+ * accepts. The SDK's types also offer `MINIMAL`, but the live API rejects it
+ * for this model — "Thinking level MINIMAL is not supported for this model"
+ * (400, verified against the API on 2026-09-23) — and that error took the
  * analysis route down in production. Types are not evidence of what the API
  * accepts. Output billing includes thinking tokens, and thinking counts
  * against `maxOutputTokens`, so keep it at the lowest accepted level.
@@ -295,14 +293,7 @@ export class FakeVisionClassifier implements VisionClassifier {
   }
 }
 
-/**
- * The user's request of 2026-12-15 (「Gemini API 的模型選擇要改成使用 Gemini 4
- * Hydrogen」), the same default as the analysis client
- * (`DEFAULT_GEMINI_ANALYSIS_MODEL`). Was `gemini-3.8-flash`, the model the
- * stored descriptors were classified with (their `descriptorModel` records
- * it). `GEMINI_MODEL` still overrides. candidate, 未拍板 (2026-12-15).
- */
-export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 
 /** Reads GEMINI_MODEL / GEMINI_API_KEY. Throws with a clear message if the key is absent. */
 export function createGeminiVisionClassifier(
