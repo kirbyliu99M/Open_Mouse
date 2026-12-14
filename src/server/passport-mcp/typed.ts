@@ -110,7 +110,7 @@ export const typedWidthForLength = (len: number, min: number, max: number) =>
  * sentences. candidate, 未拍板 (2026-12-15).
  */
 export const TYPED_FLOW = [
-  `改用輸入的尺寸時（沒有掃描，或使用者想用自己量的數字），一次問齊三件事：${LENGTH_ASK}；${WIDTH_ASK}；握法是 ${GRIP_CHOICES} 哪一種。用左手握滑鼠的人，請他說一聲。`,
+  `改用輸入的尺寸時（沒有掃描，或使用者想用自己量的數字），一次問齊三件事：${LENGTH_ASK}；${WIDTH_ASK}；${PART_ASK.grip}。用左手握滑鼠的人，請他說一聲。`,
   `公分換成整數 mm，連同 grip 傳給 recommend 或 check_fit；hand 不填當右手。${GRIP_UNSURE}`,
   "回覆時照 typedNote 說明：依輸入的尺寸估算、掌長是估計值、數字不會存檔。",
 ].join("");

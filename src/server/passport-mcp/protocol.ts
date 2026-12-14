@@ -232,7 +232,7 @@ export const TOOLS = [
     description:
       // 2026-12-14, candidate (未拍板); typed-size sentence (reworded by
       // Builder T): candidate, 未拍板 (2026-12-15).
-      "依使用者的手型列出最合手的滑鼠：名稱、分級、合手理由、要注意的地方（含小提醒）、同款殼的其他版本。換握法，適合的滑鼠型也可能跟著變。沒有掃描、或使用者想用自己量的數字時，可以給手長、掌寬和握法（三項都要）估算。不回傳滑鼠尺寸或分數。",
+      "依使用者的手型列出最合手的滑鼠：名稱、分級、合手理由、要注意的地方（含小提醒）、同款殼的其他版本。換握法，適合的滑鼠型也可能跟著變。沒有掃描，或使用者想用自己量的數字時，可以給手長、掌寬和握法（三項都要）估算。不回傳滑鼠尺寸或分數。",
     inputSchema: {
       type: "object",
       properties: {
@@ -266,7 +266,7 @@ export const TOOLS = [
     description:
       // 2026-12-14, candidate (未拍板); typed-size sentence (reworded by
       // Builder T): candidate, 未拍板 (2026-12-15).
-      "檢查使用者點名的一支滑鼠（例如正在考慮的、或現在用的）合不合手：分級、理由與要注意的地方（含小提醒）；不太適合時給替代款；找不到時列出相近名稱。沒有掃描、或使用者想用自己量的數字時，可以給手長、掌寬和握法（三項都要）估算。",
+      "檢查使用者點名的一支滑鼠（例如正在考慮的、或現在用的）合不合手：分級、理由與要注意的地方（含小提醒）；不太適合時給替代款；找不到時列出相近名稱。沒有掃描，或使用者想用自己量的數字時，可以給手長、掌寬和握法（三項都要）估算。",
     inputSchema: {
       type: "object",
       properties: {
@@ -337,8 +337,9 @@ export const TOOLS = [
         grip: {
           type: "string",
           enum: [...GRIP_STYLES],
+          // candidate, 未拍板 (2026-12-15); no-ai-slop pass: one colon.
           description:
-            "選填：用這支滑鼠的握法：palm 趴握、claw 抓握、fingertip 指握。",
+            "選填：用這支滑鼠時的握法，palm 趴握、claw 抓握、fingertip 指握。",
         },
         note: {
           type: "string",
@@ -425,10 +426,10 @@ const CALIBRATION_NOTE: Record<CalibrationStatus, string | null> = {
   saved_untuned: `舒適度和長寬高的感覺也存進了你的問卷回答；${UNTUNED}`,
   replaced: `舒適度和長寬高的感覺已取代你之前對這支滑鼠的問卷回答（滿意度和長寬高），${TUNED}`,
   replaced_untuned: `舒適度和長寬高的感覺已取代你之前對這支滑鼠的問卷回答（滿意度和長寬高）；${UNTUNED}`,
-  needs_survey: "長寬高的感覺沒有算進問卷：要先在結果頁填過一次問卷。",
-  partial_feel: "長寬高的感覺沒有算進問卷：長度、寬度、高度三項都要回答。",
-  no_comfort: "長寬高的感覺沒有算進問卷：還需要舒適度。",
-  too_many: "長寬高的感覺沒有算進問卷：問卷裡的滑鼠已達上限。",
+  needs_survey: "長寬高的感覺沒有存進問卷，因為你還沒在結果頁填過問卷。",
+  partial_feel: "長寬高的感覺沒有存進問卷，因為長度、寬度、高度三項都要回答。",
+  no_comfort: "長寬高的感覺沒有存進問卷，因為還少了舒適度。",
+  too_many: "長寬高的感覺沒有存進問卷，因為問卷裡的滑鼠已達上限。",
   failed:
     "長寬高的感覺這次沒有存進問卷。可以稍後再回報一次，或到「我的檔案」的問卷區直接修改。",
   not_held: null,
@@ -443,13 +444,13 @@ const OUTCOME_UNAVAILABLE = "目前還不能存檔，這筆回報沒有存下來
 // that asked for read only): reconnecting asks for it. candidate, 未拍板
 // (2026-12-15).
 const OUTCOME_NO_SCOPE =
-  "這個連接沒有開放存回報，這筆回報沒有存下來。請在 AI 助理裡中斷 Palmate 的連接，再重新連接一次，就能存回報。";
+  "這個連接沒有允許存回報，這筆回報沒有存下來。請在 AI 助理裡中斷 Palmate 的連接，再重新連接一次，就能存回報。";
 // The legacy signed-link route can never save, so "try later" would mislead.
 // candidate, 未拍板 (2026-12-15).
 const OUTCOME_LEGACY =
   "這個舊的連接方式不能存回報，這筆回報沒有存下來。請在 AI 助理裡重新連接 Palmate（登入 Palmate 帳號的方式）後再回報。";
 const OUTCOME_NO_SCAN =
-  "還沒有手型掃描紀錄，這筆回報沒有存下來：回報要連到一次掃描。";
+  "還沒有手型掃描紀錄，這筆回報沒有存下來。回報要連到一次掃描。";
 const OUTCOME_AMBIGUOUS =
   "這個名稱對到好幾支滑鼠，請問是哪一支？這筆回報還沒存。";
 const OUTCOME_NOT_FOUND =

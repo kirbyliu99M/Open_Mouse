@@ -285,7 +285,7 @@ export const zhTW: AccountCopy = {
   // candidate, 未拍板 (2026-12-15): names the report_outcome write, and
   // since passport:report only when allowed at connect time.
   assistantsIntro:
-    "這些助理可以讀取你的手型和合手結果；連接時允許的話，也能在你要求時存下滑鼠使用回報。中斷後，助理就不能再讀取或存檔；已存的回報不會刪除。",
+    "這些助理可以讀取你的手型和合手結果；連接時允許的話，也能在你要求時存下使用回報。中斷後就不能再讀取或存檔，已存的回報會保留。",
   assistantFallbackName: "AI 助理",
   assistantConnectedOn: (date) => `${date} 連接`,
   assistantActiveUntil: (date) => `有效到 ${date}`,
@@ -478,7 +478,7 @@ export const en: AccountCopy = {
   deletingOutcome: "Deleting…",
   deleteOutcomeLabel: (name, meta) => `Delete the report on ${name} (${meta})`,
   outcomesReadError: "Couldn't read your reports right now.",
-  deleteOutcomeError: "Couldn't delete — check your connection and try again.",
+  deleteOutcomeError: "Couldn't delete. Check your connection and try again.",
 
   dataHeading: "Data",
   preparingExport: "Preparing export…",
