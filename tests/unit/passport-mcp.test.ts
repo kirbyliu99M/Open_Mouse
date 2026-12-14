@@ -1051,19 +1051,207 @@ describe("tools", () => {
     expect(loadHand).toHaveBeenCalledWith({ gripStyle: "palm" });
   });
 
-  it("report_outcome stores nothing and says so", async () => {
-    const loadHand = vi.fn(async () => record);
-    const r = await callTool(
-      "report_outcome",
-      { mouse: "G703", outcome: "kept", comfort: 4 },
-      { ...deps(), loadHand },
-    );
-    expect(r.structuredContent).toMatchObject({
-      received: true,
-      stored: false,
-      outcome: "留著",
+  describe("report_outcome (storage, 2026-12-15 candidate)", () => {
+    const SCAN_ID = "5f0c6f7e-1c2d-4b8a-9d3e-2a1b0c9d8e7f";
+    const withScan = { ...record, scanId: SCAN_ID } satisfies HandRecord;
+    const saving = (
+      result: Awaited<ReturnType<NonNullable<PassportDeps["saveOutcome"]>>> = {
+        status: "saved",
+        calibration: "saved",
+      },
+    ) => vi.fn(async () => result);
+
+    it("without a store (legacy route): nothing is saved, says so, never reads the hand", async () => {
+      const loadHand = vi.fn(async () => withScan);
+      const r = await callTool(
+        "report_outcome",
+        { mouse: "G703", outcome: "kept", comfort: 4 },
+        { ...deps(), loadHand },
+      );
+      expect(r.isError).toBe(false);
+      expect(r.structuredContent).toMatchObject({
+        received: true,
+        stored: false,
+        outcome: "留著",
+      });
+      expect(r.structuredContent.message).toContain("沒有存下來");
+      expect(loadHand).not.toHaveBeenCalled();
     });
-    expect(loadHand).not.toHaveBeenCalled();
+
+    it("saves against the latest scan with the resolved slug, the feel and the rest", async () => {
+      const saveOutcome = saving();
+      const r = await callTool(
+        "report_outcome",
+        {
+          mouse: "G703",
+          outcome: "kept",
+          comfort: 4,
+          length: 1,
+          width: 0,
+          height: -1,
+          grip: "palm",
+          note: "  按鍵很好按  ",
+        },
+        { ...deps(withScan), saveOutcome },
+      );
+      expect(saveOutcome).toHaveBeenCalledWith(SCAN_ID, "logitech-g703", {
+        outcome: "kept",
+        comfort: 4,
+        grip: "palm",
+        note: "按鍵很好按",
+        feel: { length: 1, width: 0, height: -1 },
+      });
+      expect(r.structuredContent).toMatchObject({
+        received: true,
+        stored: true,
+        mouse: "Logitech G703 Lightspeed",
+        outcome: "留著",
+      });
+      expect(r.structuredContent.message).toContain("「我的檔案」");
+      expect(r.structuredContent.calibrationNote).toContain("微調");
+    });
+
+    it("never echoes a number (no comfort, no score)", async () => {
+      const r = await callTool(
+        "report_outcome",
+        { mouse: "G703", outcome: "kept", comfort: 4, length: 1 },
+        { ...deps(withScan), saveOutcome: saving() },
+      );
+      expect(numbersIn(r.structuredContent)).toEqual([]);
+    });
+
+    it("left-out fields are not sent as empty answers", async () => {
+      const saveOutcome = saving({ status: "saved", calibration: "no_feel" });
+      const r = await callTool(
+        "report_outcome",
+        { mouse: "G703", outcome: "did_not_buy", note: "   " },
+        { ...deps(withScan), saveOutcome },
+      );
+      expect(saveOutcome).toHaveBeenCalledWith(SCAN_ID, "logitech-g703", {
+        outcome: "did_not_buy",
+        feel: {},
+      });
+      expect(r.structuredContent.calibrationNote).toBeNull();
+    });
+
+    it("says why the feel did not count when it did not", async () => {
+      for (const [calibration, words] of [
+        ["needs_survey", "問卷"],
+        ["partial_feel", "三項"],
+        ["no_comfort", "舒適度"],
+        ["too_many", "上限"],
+        ["failed", "稍後"],
+      ] as const) {
+        const r = await callTool(
+          "report_outcome",
+          { mouse: "G703", outcome: "kept", length: 0 },
+          {
+            ...deps(withScan),
+            saveOutcome: saving({ status: "saved", calibration }),
+          },
+        );
+        expect(r.structuredContent.stored).toBe(true);
+        expect(r.structuredContent.calibrationNote).toContain(words);
+      }
+    });
+
+    it("an unknown name: nothing saved, similar names back", async () => {
+      const saveOutcome = saving();
+      const r = await callTool(
+        "report_outcome",
+        { mouse: "G704 Lightspeed", outcome: "kept" },
+        { ...deps(withScan), saveOutcome },
+      );
+      expect(saveOutcome).not.toHaveBeenCalled();
+      expect(r.structuredContent).toMatchObject({ stored: false });
+      expect(r.structuredContent.didYouMean).toContain(
+        "Logitech G703 Lightspeed",
+      );
+    });
+
+    it("an ambiguous name: nothing saved, the candidates back", async () => {
+      const saveOutcome = saving();
+      const r = await callTool(
+        "report_outcome",
+        { mouse: "Logitech G", outcome: "kept" },
+        { ...deps(withScan), saveOutcome },
+      );
+      expect(saveOutcome).not.toHaveBeenCalled();
+      expect(r.structuredContent.stored).toBe(false);
+      expect(r.structuredContent.message).toContain("哪一支");
+      expect(
+        (r.structuredContent.didYouMean as string[]).length,
+      ).toBeGreaterThan(1);
+    });
+
+    it("no scan (or no scan id): nothing saved, the scan link back", async () => {
+      for (const hand of [null, record]) {
+        const saveOutcome = saving();
+        const r = await callTool(
+          "report_outcome",
+          { mouse: "G703", outcome: "kept" },
+          { ...deps(hand), saveOutcome },
+        );
+        expect(saveOutcome).not.toHaveBeenCalled();
+        expect(r.structuredContent.stored).toBe(false);
+        expect(r.structuredContent.scan).toBeDefined();
+      }
+    });
+
+    it("before the migration: a soft answer, not an error", async () => {
+      const r = await callTool(
+        "report_outcome",
+        { mouse: "G703", outcome: "kept" },
+        {
+          ...deps(withScan),
+          saveOutcome: saving({ status: "unavailable" }),
+        },
+      );
+      expect(r.isError).toBe(false);
+      expect(r.structuredContent).toMatchObject({ stored: false });
+      expect(r.structuredContent.message).toContain("還不能存檔");
+    });
+
+    it("refuses a feel outside -1/0/1, a comfort outside 1-5 and a note with contact details", async () => {
+      for (const args of [
+        { mouse: "G703", outcome: "kept", length: 2 },
+        { mouse: "G703", outcome: "kept", comfort: 6 },
+        { mouse: "G703", outcome: "kept", note: "mail me a@b.co" },
+        { mouse: "G703", outcome: "maybe" },
+      ]) {
+        const saveOutcome = saving();
+        const r = await callTool("report_outcome", args, {
+          ...deps(withScan),
+          saveOutcome,
+        });
+        expect(r.isError).toBe(true);
+        expect(saveOutcome).not.toHaveBeenCalled();
+      }
+    });
+
+    it("is described as saving, and annotated as a non-destructive write", () => {
+      const tool = TOOLS.find((t) => t.name === "report_outcome")!;
+      expect(tool.description).not.toContain("不會存檔");
+      expect(tool.description).toContain("「我的檔案」");
+      expect(tool.annotations).toEqual({
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      });
+      expect(Object.keys(tool.inputSchema.properties).sort()).toEqual(
+        [
+          "comfort",
+          "grip",
+          "height",
+          "length",
+          "mouse",
+          "note",
+          "outcome",
+          "width",
+        ].sort(),
+      );
+    });
   });
 
   it("bad arguments are a tool error, not a crash", async () => {

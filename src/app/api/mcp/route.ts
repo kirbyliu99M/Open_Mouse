@@ -9,6 +9,9 @@ import {
   PASSPORT_MCP_RATE_LIMIT_WINDOW_MS,
 } from "../../../server/passport-mcp/handler";
 import { createLoadHand } from "../../../server/passport-mcp/load";
+import { createDrizzlePassportOutcomeRepo } from "../../../server/passport-mcp/outcome-repo";
+import { saveOutcome } from "../../../server/passport-mcp/outcomes";
+import { createDrizzleSurveyRepo } from "../../../server/survey/drizzle-repo";
 import { systemRuntime } from "../../../server/passport-mcp/oauth/config";
 import { createDrizzleGrantStore } from "../../../server/passport-mcp/oauth/drizzle-grant-store";
 import {
@@ -61,6 +64,23 @@ async function handle(request: Request): Promise<Response> {
       assetOrigin: siteOrigin,
       onToolError: (tool, error) =>
         log.error("passport_mcp.tool_failed", { tool, kind: errorKind(error) }),
+      // report_outcome (2026-12-15, candidate, 未拍板): this route only; the
+      // legacy signed-link route keeps answering that nothing is saved.
+      saveOutcome: (scanId, slug, report) =>
+        saveOutcome(
+          {
+            outcomes: createDrizzlePassportOutcomeRepo(),
+            survey: createDrizzleSurveyRepo(),
+            onSurveyError: (error) =>
+              log.error("passport_mcp.outcome_survey_failed", {
+                kind: errorKind(error),
+              }),
+          },
+          userId,
+          scanId,
+          slug,
+          report,
+        ),
     }),
     // Only after a tools/call that succeeded (decisions #6), 24-hour throttle.
     recordActivity: (userId) => recordAssistantActivity(getDb, userId),

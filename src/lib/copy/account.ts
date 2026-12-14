@@ -140,6 +140,25 @@ export interface AccountCopy {
   /** Fine print: signing out of the site leaves the assistant connected. */
   assistantsSignOutNote: string;
 
+  // 使用回報: what the person reported through an AI assistant
+  // (`report_outcome`). Every string is a CANDIDATE (未拍板, 2026-12-15).
+  outcomesHeading: string;
+  outcomesIntro: string;
+  outcomeLabels: {
+    kept: string;
+    returned: string;
+    deciding: string;
+    did_not_buy: string;
+  };
+  /** `n` is the person's own 1-to-5 comfort. */
+  outcomeComfort: (n: number) => string;
+  deleteOutcome: string;
+  deletingOutcome: string;
+  /** A row button's accessible name; `meta` is the row's second line. */
+  deleteOutcomeLabel: (name: string, meta: string) => string;
+  outcomesReadError: string;
+  deleteOutcomeError: string;
+
   // 資料.
   dataHeading: string;
   preparingExport: string;
@@ -270,6 +289,22 @@ export const zhTW: AccountCopy = {
   disconnectError: "無法中斷連接，請檢查網路連線後再試一次。",
   assistantsSignOutNote:
     "登出網站不會中斷 AI 助理的連接。要停止讓它讀取你的手型資料，請按「中斷連接」。在助理那邊移除連接的話，這裡會列到它過期為止。",
+
+  // candidate, 未拍板 (2026-12-15): 使用回報.
+  outcomesHeading: "使用回報",
+  outcomesIntro: "你透過 AI 助理回報的滑鼠使用結果。",
+  outcomeLabels: {
+    kept: "留著",
+    returned: "退貨",
+    deciding: "還在考慮",
+    did_not_buy: "沒買",
+  },
+  outcomeComfort: (n) => `舒適度 ${n}/5`,
+  deleteOutcome: "刪除",
+  deletingOutcome: "刪除中…",
+  deleteOutcomeLabel: (name, meta) => `刪除 ${name} 的回報（${meta}）`,
+  outcomesReadError: "暫時讀不到使用回報。",
+  deleteOutcomeError: "無法刪除，請檢查網路連線後再試一次。",
 
   dataHeading: "資料",
   preparingExport: "正在準備匯出…",
@@ -409,6 +444,22 @@ export const en: AccountCopy = {
   disconnectError: "Couldn't disconnect — check your connection and try again.",
   assistantsSignOutNote:
     "Signing out of this site does not disconnect an AI assistant. To stop it reading your hand data, tap Disconnect. If you remove the connection in the assistant instead, it stays listed here until it expires.",
+
+  // candidate, 未拍板 (2026-12-15): reports.
+  outcomesHeading: "Mouse reports",
+  outcomesIntro: "What you reported about mice through an AI assistant.",
+  outcomeLabels: {
+    kept: "Kept",
+    returned: "Returned",
+    deciding: "Still deciding",
+    did_not_buy: "Didn't buy",
+  },
+  outcomeComfort: (n) => `Comfort ${n}/5`,
+  deleteOutcome: "Delete",
+  deletingOutcome: "Deleting…",
+  deleteOutcomeLabel: (name, meta) => `Delete the report on ${name} (${meta})`,
+  outcomesReadError: "Couldn't read your reports right now.",
+  deleteOutcomeError: "Couldn't delete — check your connection and try again.",
 
   dataHeading: "Data",
   preparingExport: "Preparing export…",

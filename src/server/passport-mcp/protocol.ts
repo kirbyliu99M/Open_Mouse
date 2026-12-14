@@ -38,6 +38,14 @@ import {
   type ScanFacts,
 } from "./present";
 import { parseTypedHand, typedNoteOf, type TypedHand } from "./typed";
+import { commentText } from "../../lib/contracts/survey";
+import {
+  OUTCOMES,
+  resolveOutcomeMouse,
+  type CalibrationStatus,
+  type OutcomeReport,
+  type SaveOutcomeResult,
+} from "./outcomes";
 
 export const SUPPORTED_PROTOCOL_VERSIONS = [
   "2025-11-25",
@@ -69,6 +77,11 @@ export interface HandRecord {
   measurements: HandMeasurements;
   /** null: scored from sizes typed for this call (`typed`), not a scan. */
   scan: ScanFacts | null;
+  /**
+   * The scan's id, for `report_outcome` (2026-12-15, candidate): a report is
+   * stored against the scan the passport read. Absent for typed sizes.
+   */
+  scanId?: string;
 }
 
 export interface LoadHandOptions {
@@ -103,6 +116,16 @@ export interface PassportDeps {
    * signed-link route does not set it.
    */
   onToolSuccess?: (tool: string) => void | Promise<void>;
+  /**
+   * Keeps one `report_outcome` for this user against `scanId`
+   * (`./outcomes.ts` `saveOutcome`; candidate, 未拍板 2026-12-15). Unset (the
+   * legacy signed-link route) means nothing can be saved, and the tool says so.
+   */
+  saveOutcome?: (
+    scanId: string,
+    slug: string,
+    report: OutcomeReport,
+  ) => Promise<SaveOutcomeResult>;
 }
 
 // ---- tools ---------------------------------------------------------------
@@ -246,15 +269,23 @@ export const TOOLS = [
   {
     name: "report_outcome",
     title: "回報使用結果",
+    // candidate, 未拍板 (2026-12-15): it now saves (Kirby 2026-12-14 (a), (b)).
     description:
-      "使用者買了（或沒買）推薦的滑鼠一段時間後，回報結果：留著、退貨、還在考慮、沒買，以及舒適度。Demo 階段只確認收到，不會存檔。",
+      "使用者用過（或決定不買）一支滑鼠後回報結果：留著、退貨、還在考慮、沒買，可加舒適度、長寬高的感覺、握法和一句備註。會存到使用者的 Palmate 帳號（連到最近一次掃描），使用者可在「我的檔案」頁查看或刪除。留著或退貨時，如果舒適度和長、寬、高三項感覺都有回答，而且使用者在結果頁填過問卷，感覺也會算進問卷，用來微調之後的結果。名稱對不到滑鼠時不存。",
     inputSchema: {
       type: "object",
       properties: {
-        mouse: { type: "string", minLength: 2, maxLength: 120 },
+        mouse: {
+          type: "string",
+          minLength: 2,
+          maxLength: 120,
+          // candidate, 未拍板 (2026-12-15)
+          description:
+            "滑鼠名稱，比對方式和 check_fit 相同；對不到或對到好幾支時不存，會回傳相近名稱。",
+        },
         outcome: {
           type: "string",
-          enum: ["kept", "returned", "deciding", "did_not_buy"],
+          enum: [...OUTCOMES],
           description:
             "kept 留著、returned 退貨、deciding 還在考慮、did_not_buy 沒買。",
         },
@@ -264,15 +295,43 @@ export const TOOLS = [
           maximum: 5,
           description: "舒適度 1（很不舒服）到 5（很舒服），選填。",
         },
-        note: { type: "string", maxLength: 500 },
+        // candidate, 未拍板 (2026-12-15): the three feel fields and grip.
+        length: {
+          type: "integer",
+          enum: [-1, 0, 1],
+          description: "選填：長度的感覺，-1 太短、0 剛好、1 太長。",
+        },
+        width: {
+          type: "integer",
+          enum: [-1, 0, 1],
+          description: "選填：寬度的感覺，-1 太窄、0 剛好、1 太寬。",
+        },
+        height: {
+          type: "integer",
+          enum: [-1, 0, 1],
+          description: "選填：高度的感覺，-1 太低、0 剛好、1 太高。",
+        },
+        grip: {
+          type: "string",
+          enum: [...GRIP_STYLES],
+          description:
+            "選填：用這支滑鼠的握法：palm 趴握、claw 抓握、fingertip 指握。",
+        },
+        note: {
+          type: "string",
+          maxLength: 500,
+          // candidate, 未拍板 (2026-12-15)
+          description: "選填：一句備註，500 字內；不要寫 email 或電話。",
+        },
       },
       required: ["mouse", "outcome"],
       additionalProperties: false,
     },
+    // It writes: each call adds one row (not idempotent), never deletes.
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
-      idempotentHint: true,
+      idempotentHint: false,
       openWorldHint: false,
     },
   },
@@ -309,13 +368,50 @@ const checkFitArgs = z.strictObject({
   grip: z.enum(GRIP_STYLES).optional(),
   ...typedArgs,
 });
+const feelArg = z.union([z.literal(-1), z.literal(0), z.literal(1)]).optional();
 const outcomeArgs = z.strictObject({
   mouse: z.string().trim().min(2).max(120),
-  outcome: z.enum(["kept", "returned", "deciding", "did_not_buy"]),
+  outcome: z.enum(OUTCOMES),
   comfort: z.number().int().min(1).max(5).optional(),
-  note: z.string().max(500).optional(),
+  length: feelArg,
+  width: feelArg,
+  height: feelArg,
+  grip: z.enum(GRIP_STYLES).optional(),
+  // The survey comment's own rules (no control characters, no email or
+  // phone number); a blank note is no note.
+  note: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    commentText.optional(),
+  ),
 });
 const noArgs = z.strictObject({});
+
+/**
+ * What `report_outcome` says about the survey side (`CalibrationStatus`).
+ * null: nothing to say (no feel given, or a mouse never held).
+ * candidate, 未拍板 (2026-12-15): every sentence.
+ */
+const CALIBRATION_NOTE: Record<CalibrationStatus, string | null> = {
+  saved: "長寬高的感覺也算進你的問卷回答，之後會用來微調結果。",
+  needs_survey: "長寬高的感覺沒有算進問卷：要先在結果頁填過一次問卷。",
+  partial_feel: "長寬高的感覺沒有算進問卷：長度、寬度、高度三項都要回答。",
+  no_comfort: "長寬高的感覺沒有算進問卷：還需要舒適度。",
+  too_many: "長寬高的感覺沒有算進問卷：問卷裡的滑鼠已達上限。",
+  failed: "長寬高的感覺這次沒有存進問卷，請稍後再回報一次。",
+  not_held: null,
+  no_feel: null,
+};
+
+// candidate, 未拍板 (2026-12-15): the report_outcome answers.
+const OUTCOME_SAVED =
+  "已存到你的 Palmate 帳號，可以在「我的檔案」頁查看或刪除。";
+const OUTCOME_UNAVAILABLE = "目前還不能存檔，這筆回報沒有存下來，請稍後再試。";
+const OUTCOME_NO_SCAN =
+  "還沒有手型掃描紀錄，這筆回報沒有存下來：回報要連到一次掃描。";
+const OUTCOME_AMBIGUOUS =
+  "這個名稱對到好幾支滑鼠，請問是哪一支？這筆回報還沒存。";
+const OUTCOME_NOT_FOUND =
+  "目錄裡找不到這支滑鼠，這筆回報沒有存下來。可能是名稱不同，或還沒收錄。";
 
 const OUTCOME_ZH = {
   kept: "留著",
@@ -478,17 +574,77 @@ export async function callTool(
       const parsed = outcomeArgs.safeParse(args);
       if (!parsed.success)
         return toolError(
-          "請給滑鼠名稱和結果（kept、returned、deciding、did_not_buy）。",
+          // candidate, 未拍板 (2026-12-15)
+          "請給滑鼠名稱和結果（kept、returned、deciding、did_not_buy）；選填 comfort（1–5）、length／width／height（-1、0、1）、grip、note（500 字內，不要寫 email 或電話）。",
         );
-      // Demo (candidate, 未拍板): nothing is stored. Keeping outcomes needs a
-      // privacy-policy update and fresh consent first (memory 2026-12-13).
+      const a = parsed.data;
+      const said = {
+        received: true as const,
+        outcome: OUTCOME_ZH[a.outcome],
+      };
+      if (!deps.saveOutcome) {
+        return ok({
+          ...said,
+          stored: false,
+          mouse: a.mouse,
+          message: OUTCOME_UNAVAILABLE,
+        });
+      }
+      const hand = await deps.loadHand({});
+      if (!hand?.scan || !hand.scanId) {
+        return ok({
+          ...said,
+          stored: false,
+          mouse: a.mouse,
+          message: OUTCOME_NO_SCAN,
+          scan: scanLink(deps),
+        });
+      }
+      const mouse = resolveOutcomeMouse(hand.fit, a.mouse);
+      if (mouse.status !== "found") {
+        return ok({
+          ...said,
+          stored: false,
+          mouse: a.mouse,
+          message:
+            mouse.status === "ambiguous"
+              ? OUTCOME_AMBIGUOUS
+              : OUTCOME_NOT_FOUND,
+          didYouMean:
+            mouse.status === "ambiguous" ? mouse.names : mouse.didYouMean,
+        });
+      }
+      const saved = await deps.saveOutcome(hand.scanId, mouse.slug, {
+        outcome: a.outcome,
+        ...(a.comfort !== undefined ? { comfort: a.comfort } : {}),
+        ...(a.grip !== undefined ? { grip: a.grip } : {}),
+        ...(a.note !== undefined ? { note: a.note } : {}),
+        feel: {
+          ...(a.length !== undefined ? { length: a.length } : {}),
+          ...(a.width !== undefined ? { width: a.width } : {}),
+          ...(a.height !== undefined ? { height: a.height } : {}),
+        },
+      });
+      if (saved.status !== "saved") {
+        return ok({
+          ...said,
+          stored: false,
+          mouse: mouse.name,
+          message:
+            saved.status === "unavailable"
+              ? OUTCOME_UNAVAILABLE
+              : saved.status === "scan_gone"
+                ? OUTCOME_NO_SCAN
+                : OUTCOME_NOT_FOUND,
+        });
+      }
+      // No number goes back (house rule): the comfort is not echoed.
       return ok({
-        received: true,
-        stored: false,
-        mouse: parsed.data.mouse,
-        outcome: OUTCOME_ZH[parsed.data.outcome],
-        comfort: parsed.data.comfort ?? null,
-        message: "收到，謝謝。目前是 Demo，這筆回報不會存檔。",
+        ...said,
+        stored: true,
+        mouse: mouse.name,
+        message: OUTCOME_SAVED,
+        calibrationNote: CALIBRATION_NOTE[saved.calibration],
       });
     }
     case "start_scan": {

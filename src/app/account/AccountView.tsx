@@ -97,6 +97,11 @@ export interface AccountViewProps {
    * and 資料; left out when the hand-passport OAuth is not set up.
    */
   assistants?: ReactNode;
+  /**
+   * 「使用回報」 (`OutcomesSection`, candidate 2026-12-15), drawn right after
+   * the assistants; left out when there is no report.
+   */
+  outcomes?: ReactNode;
   /** Saves for the nickname and avatar sheets; without it they open "not wired". */
   editing?: ProfileEditing;
   handlers?: ProfileHandlers;
@@ -174,6 +179,7 @@ export function AccountView({
   mouseNames = {},
   signOut,
   assistants,
+  outcomes,
   editing,
   handlers = {},
   initialAnswers = { kind: "loading" },
@@ -381,6 +387,8 @@ export function AccountView({
       />
 
       {assistants}
+
+      {outcomes}
 
       <Section title={copy.dataHeading}>
         <ul className="profile-rows">

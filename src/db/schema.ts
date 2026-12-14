@@ -899,3 +899,66 @@ export const testerShots = pgTable(
     ),
   ],
 );
+
+// --- Passport outcomes (migration 0018; candidate, 未拍板 2026-12-15)
+//
+// What a signed-in person reported about a mouse through their own AI
+// assistant (hand-passport tool `report_outcome`, Kirby 2026-12-14 (a)):
+// kept / returned / deciding / did not buy, an optional 1-to-5 comfort, the
+// grip they use on it and one optional note. Tied to the account AND to the
+// scan the passport read (the latest one), so it goes with either: deleting
+// the scan, the account ("Delete everything" deletes the scan sessions and
+// the user, both cascade here) or the 90-day inactive purge removes it. The
+// owner sees and deletes each row on 「我的檔案」.
+//   - The length / width / height feel is NOT stored here: when it can, the
+//     tool writes it as a survey rating through the survey's own repo (see
+//     src/server/passport-mcp/outcomes.ts), so calibration reads it with no
+//     special case. This table keeps what the survey has no column for.
+//   - `outcome` and `source` are plain text, checked by the tool's schema,
+//     as in `result_feedback`: a list change is not a migration.
+//   - Migrate BEFORE deploying the code that writes it; until then the tool
+//     answers that saving is not available yet (no 500).
+export const PASSPORT_OUTCOME_NOTE_MAX_CHARS = 500;
+
+export const passportOutcomes = pgTable(
+  "passport_outcomes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    scanId: uuid("scan_id")
+      .notNull()
+      .references(() => scans.id, { onDelete: "cascade" }),
+    mouseId: uuid("mouse_id")
+      .notNull()
+      .references(() => mice.id, { onDelete: "cascade" }),
+    outcome: text("outcome").notNull(),
+    comfort: smallint("comfort"),
+    grip: gripStyleEnum("grip"),
+    note: text("note"),
+    /** Where the report came from; only "connector" today. */
+    source: text("source").notNull().default("connector"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("passport_outcomes_user_id_idx").on(t.userId, t.createdAt),
+    index("passport_outcomes_scan_id_idx").on(t.scanId),
+    check(
+      "passport_outcomes_outcome_length",
+      sql`char_length(${t.outcome}) BETWEEN 1 AND 40`,
+    ),
+    check(
+      "passport_outcomes_comfort_range",
+      sql`${t.comfort} IS NULL OR ${t.comfort} BETWEEN 1 AND 5`,
+    ),
+    check(
+      "passport_outcomes_note_length",
+      sql`${t.note} IS NULL OR char_length(${t.note}) BETWEEN 1 AND ${sql.raw(String(PASSPORT_OUTCOME_NOTE_MAX_CHARS))}`,
+    ),
+    check(
+      "passport_outcomes_source_length",
+      sql`char_length(${t.source}) BETWEEN 1 AND 40`,
+    ),
+  ],
+);

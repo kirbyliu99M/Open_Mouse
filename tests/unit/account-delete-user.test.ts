@@ -43,6 +43,8 @@ const USER_TABLES: Record<string, string> = {
   survey_ratings: `select count(*)::int as n from survey_ratings where user_id = $1`,
   survey_other_mice: `select count(*)::int as n from survey_other_mice where user_id = $1`,
   result_feedback: `select count(*)::int as n from result_feedback where user_id = $1`,
+  // report_outcome storage (migration 0018, candidate 2026-12-15).
+  passport_outcomes: `select count(*)::int as n from passport_outcomes where user_id = $1`,
 };
 
 describe("Delete everything deletes the account, on a real Postgres", () => {
@@ -125,6 +127,10 @@ describe("Delete everything deletes the account, on a real Postgres", () => {
       `insert into result_feedback (user_id, notice_version, stars, locale, engine_version, grip, calibration_method, top_mice, created_on) values ($1, 'n', 4, 'zh-TW', 'v1', 'claw', 'printed-sheet', '[]'::jsonb, date_trunc('day', now() at time zone 'UTC') at time zone 'UTC')`,
       [id],
     );
+    await w.pg.query(
+      `insert into passport_outcomes (user_id, scan_id, mouse_id, outcome) values ($1, $2, $3, 'kept')`,
+      [id, scan.scanId, mouseId],
+    );
   }
 
   it("lists every table with a user_id column, so a new one cannot be forgotten", async () => {
@@ -144,6 +150,7 @@ describe("Delete everything deletes the account, on a real Postgres", () => {
             "survey_ratings",
             "survey_other_mice",
             "result_feedback",
+            "passport_outcomes",
           ].includes(t),
         )
         .sort(),

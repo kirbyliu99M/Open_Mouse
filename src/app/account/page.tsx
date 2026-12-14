@@ -13,6 +13,7 @@ import {
 } from "../../server/scans/cookies";
 import { SignedInProfile, SignedOutAnswer } from "./AccountClient";
 import { AssistantsSection, type AssistantsState } from "./AssistantsSection";
+import { OutcomesSection } from "./OutcomesSection";
 import { mouseNamesFromRows } from "./profile-model";
 import { AuthButton } from "./AuthButton";
 import { LegacyHandKeySweep } from "@/components/results/LegacyHandKeySweep";
@@ -26,6 +27,8 @@ import { getDb } from "@/db/client";
 import { log } from "@/server/log";
 import { listConnectedAssistants } from "@/server/passport-mcp/oauth/connections";
 import { errorKind, oauthConfigFromEnv } from "@/server/passport-mcp/oauth/env";
+import { readOutcomesState } from "@/server/passport-mcp/outcome-account";
+import { createDrizzlePassportOutcomeRepo } from "@/server/passport-mcp/outcome-repo";
 import "./account.css";
 import "./questionnaire.css";
 
@@ -109,13 +112,24 @@ export default async function AccountPage() {
   const repo = createDrizzleAccountRepo();
   // The e-mail and the mouse names are extras: the page still renders, without
   // them, when either read fails.
-  const [scans, email, mouseNames, catalogue, assistants] = await Promise.all([
-    repo.listScans(userId),
-    readAccountEmail(userId).catch(() => null),
-    readMouseNames().catch(() => ({}) as Record<string, string>),
-    readCatalogueChoices().catch(() => []),
-    readAssistants(userId),
-  ]);
+  const [scans, email, mouseNames, catalogue, assistants, outcomes] =
+    await Promise.all([
+      repo.listScans(userId),
+      readAccountEmail(userId).catch(() => null),
+      readMouseNames().catch(() => ({}) as Record<string, string>),
+      readCatalogueChoices().catch(() => []),
+      readAssistants(userId),
+      // 「使用回報」 (candidate, 2026-12-15): null hides the section (no
+      // report, or the table is not migrated yet).
+      readOutcomesState(
+        createDrizzlePassportOutcomeRepo(getDb()),
+        userId,
+        (error) =>
+          log.error("passport_mcp.outcome_list_failed", {
+            kind: errorKind(error),
+          }),
+      ),
+    ]);
 
   return (
     <main className="account">
@@ -136,6 +150,9 @@ export default async function AccountPage() {
           assistants === null ? undefined : (
             <AssistantsSection state={assistants} />
           )
+        }
+        outcomes={
+          outcomes === null ? undefined : <OutcomesSection state={outcomes} />
         }
         signOut={
           <form

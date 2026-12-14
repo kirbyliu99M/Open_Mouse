@@ -13,7 +13,8 @@ import { typedOwnedScan } from "./typed";
 /**
  * The signed-in user's latest scan, scored with the same core as the results
  * page (`loadOwnedFit`: ownership check, listed catalogue, automatic survey
- * calibration). Read only; nothing is written.
+ * calibration). Read only; nothing is written. The scan's id goes back too,
+ * for `report_outcome` (2026-12-15, candidate), which stores a report against it.
  *
  * With `opts.typed` (sizes the person typed in their assistant; demo prep
  * 2026-12-15, candidate, 未拍板) no scan is read: the typed hand is scored as
@@ -63,6 +64,7 @@ export function createLoadHand(userId: string) {
     return {
       fit: result.fit,
       measurements: result.measurements,
+      scanId: latest.scanId,
       scan: {
         scannedAt: latest.createdAt,
         calibrationMethod: result.calibrationMethod,
