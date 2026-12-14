@@ -130,7 +130,9 @@ export const zhTW: FitBandCopy = {
     height_high: "高度和你的手大致相符。",
     weight_heavier: "重量接近你選的範圍。",
     weight_lighter: "重量接近你選的範圍。",
-    flare_neutral: "前端不會擠到手指。",
+    // A palm grip also gets flare_neutral on a mildly inward front, so the
+    // sentence claims no roominess (2026-12-14, candidate, 未拍板).
+    flare_neutral: "前端形狀不會妨礙你的握法。",
     thumb_neutral: "拇指位置對你的握法不是問題。",
   },
   // 2026-12-14, candidate (未拍板).
@@ -235,7 +237,7 @@ export const en: FitBandCopy = {
     height_high: "The height roughly matches your hand.",
     weight_heavier: "The weight is close to the range you chose.",
     weight_lighter: "The weight is close to the range you chose.",
-    flare_neutral: "The front does not crowd your fingers.",
+    flare_neutral: "The front shape does not get in the way of your grip.",
     thumb_neutral: "Thumb placement is not a concern for your grip.",
   },
   // 2026-12-14, candidate (未拍板).
