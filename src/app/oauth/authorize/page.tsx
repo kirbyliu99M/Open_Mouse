@@ -114,6 +114,7 @@ export default async function AuthorizePage({
             image: signedIn.user?.image ?? null,
           }}
           fields={model.fields}
+          canSave={model.canSave}
           switchAccountAction={switchAccount.bind(null, model.returnPath)}
         />
       );

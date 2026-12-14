@@ -83,7 +83,8 @@ function authorizeUrl(
     code_challenge_method: "S256",
     state,
     resource: RESOURCE,
-    scope: "passport:read offline_access",
+    // What Claude sends since 2026-12-15: the 401's scope plus offline_access.
+    scope: "passport:read passport:report offline_access",
   });
   return `${base}/oauth/authorize?${q}`;
 }

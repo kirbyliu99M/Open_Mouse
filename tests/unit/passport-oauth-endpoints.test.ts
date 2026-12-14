@@ -43,7 +43,10 @@ import {
 } from "../../src/server/passport-mcp/bearer-handler";
 import type { PassportDeps } from "../../src/server/passport-mcp/protocol";
 import { PASSPORT_CARD_URI } from "../../src/server/passport-mcp/card/card-html";
-import { familyIssuedAt } from "../../src/server/passport-mcp/oauth/grant-store";
+import {
+  familyCanReport,
+  familyIssuedAt,
+} from "../../src/server/passport-mcp/oauth/grant-store";
 import { s256Challenge } from "../../src/server/passport-mcp/oauth/pkce";
 import {
   CLAUDE_CLIENT,
@@ -905,7 +908,7 @@ describe("bearer /api/mcp", () => {
     );
     expect(res.status).toBe(401);
     expect(res.headers.get("www-authenticate")).toBe(
-      `Bearer resource_metadata="${ISSUER}/.well-known/oauth-protected-resource/api/mcp", scope="passport:read"`,
+      `Bearer resource_metadata="${ISSUER}/.well-known/oauth-protected-resource/api/mcp", scope="passport:read passport:report"`,
     );
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.text()).toBe("");
@@ -1184,5 +1187,165 @@ describe("bearer /api/mcp", () => {
       bearerDeps(narrowed).deps,
     );
     expect(res.status).toBe(401);
+  });
+});
+
+// ---- passport:report (2026-12-15, Kirby's option B; candidate) -------------
+
+describe("passport:report scope", () => {
+  /** What claude.ai sends now: the 401's scope plus offline_access. */
+  const CLAUDE_SCOPE = "passport:read passport:report offline_access";
+  const FULL = "offline_access passport:read passport:report";
+  const READ_ONLY = "offline_access passport:read";
+
+  async function connect(w: World, scope: string | null) {
+    const { res, body } = await exchange(w, await getCode(w, { scope }));
+    expect(res.status).toBe(200);
+    return body as {
+      access_token: string;
+      refresh_token: string;
+      scope: string;
+    };
+  }
+
+  function reportDeps(w: World) {
+    const saveOutcome = vi.fn(async () => ({
+      status: "saved" as const,
+      calibration: "saved" as const,
+    }));
+    const loadHand = vi.fn(async () => null);
+    const { deps } = bearerDeps(w, {
+      buildDeps: (): PassportDeps => ({
+        loadHand,
+        siteOrigin: w.config.issuer,
+        saveOutcome,
+      }),
+    });
+    return { deps, saveOutcome, loadHand };
+  }
+
+  async function report(w: World, token: string) {
+    const r = reportDeps(w);
+    const res = await handleBearerMcpRequest(
+      mcpRequest(
+        rpc("tools/call", {
+          name: "report_outcome",
+          arguments: { mouse: "G703", outcome: "kept", comfort: 4 },
+        }),
+        { authorization: `Bearer ${token}` },
+      ),
+      r.deps,
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      result: {
+        isError: boolean;
+        structuredContent: { stored: boolean; message: string };
+      };
+    };
+    return { ...r, result: body.result };
+  }
+
+  it("a fresh consent from claude.ai (its 401 scope) grants passport:report; the family is marked", async () => {
+    for (const scope of [CLAUDE_SCOPE, null, "offline_access"]) {
+      const w = world();
+      const body = await connect(w, scope);
+      expect(body.scope, String(scope)).toBe(
+        scope === null ? "passport:read passport:report" : FULL,
+      );
+      const at = openAccess(body.access_token, w.config, w.rt)!;
+      expect(at.sc).toBe(body.scope);
+      expect(familyCanReport(at.fam)).toBe(true);
+      expect(familyIssuedAt(at.fam)).not.toBeNull();
+      expect((await w.store.checkAccess(USER, at.fam)).grantActive).toBe(true);
+    }
+  });
+
+  it("an explicit read-only request stays read-only, and its family is unmarked", async () => {
+    const w = world();
+    const body = await connect(w, "passport:read offline_access");
+    expect(body.scope).toBe(READ_ONLY);
+    const at = openAccess(body.access_token, w.config, w.rt)!;
+    expect(familyCanReport(at.fam)).toBe(false);
+  });
+
+  it("a refresh keeps passport:report, and can narrow it away for one access token only", async () => {
+    const w = world();
+    const first = await connect(w, CLAUDE_SCOPE);
+    w.rt.advance(60);
+    const plain = await refreshWith(w, first.refresh_token);
+    expect(plain.body.scope).toBe(FULL);
+    const rt = openRefresh(plain.body.refresh_token as string, w.config, w.rt)!;
+    expect(rt.sc).toBe(FULL);
+    expect(familyCanReport(rt.fam)).toBe(true);
+    const narrowed = await refreshWith(w, plain.body.refresh_token as string, {
+      scope: "passport:read",
+    });
+    expect(narrowed.body.scope).toBe("passport:read");
+    expect(
+      openRefresh(narrowed.body.refresh_token as string, w.config, w.rt)!.sc,
+    ).toBe(FULL);
+  });
+
+  it("a refresh never widens: an old (read-only) family cannot ask for passport:report", async () => {
+    const w = world();
+    const old = await connect(w, "passport:read offline_access");
+    for (const scope of ["passport:read passport:report", "passport:report"]) {
+      const { res, body } = await refreshWith(w, old.refresh_token, { scope });
+      expect(res.status, scope).toBe(400);
+      expect(body).toEqual({ error: "invalid_scope" });
+    }
+    expect(w.store.calls).not.toContain("rotateRefresh");
+    const plain = await refreshWith(w, old.refresh_token);
+    expect(plain.body.scope).toBe(READ_ONLY);
+    const at = openAccess(plain.body.access_token as string, w.config, w.rt)!;
+    expect(at.sc).toBe(READ_ONLY);
+  });
+
+  it("report_outcome with an old (read-only) token stores nothing and says to reconnect; reads still work", async () => {
+    const w = world();
+    const old = await connect(w, "passport:read offline_access");
+    const { result, saveOutcome, loadHand } = await report(w, old.access_token);
+    expect(result.isError).toBe(false);
+    expect(result.structuredContent.stored).toBe(false);
+    expect(result.structuredContent.message).toContain("沒有存下來");
+    expect(result.structuredContent.message).toContain("中斷");
+    expect(result.structuredContent.message).toContain("重新連接");
+    expect(saveOutcome).not.toHaveBeenCalled();
+    expect(loadHand).not.toHaveBeenCalled();
+
+    // The same token still reads the passport and still lists report_outcome.
+    const { deps } = bearerDeps(w);
+    const list = await handleBearerMcpRequest(
+      mcpRequest(rpc("tools/list"), {
+        authorization: `Bearer ${old.access_token}`,
+      }),
+      deps,
+    );
+    expect(list.status).toBe(200);
+    const tools = (
+      (await list.json()) as { result: { tools: { name: string }[] } }
+    ).result.tools.map((t) => t.name);
+    expect(tools).toContain("report_outcome");
+  });
+
+  it("an access token minted before passport:report (sc without it) is read-only for report_outcome", async () => {
+    const w = world();
+    const old = await connect(w, "passport:read");
+    const { result, saveOutcome } = await report(w, old.access_token);
+    expect(result.structuredContent.stored).toBe(false);
+    expect(result.structuredContent.message).toContain("重新連接");
+    expect(saveOutcome).not.toHaveBeenCalled();
+  });
+
+  it("report_outcome with passport:report reaches the store path", async () => {
+    const w = world();
+    const fresh = await connect(w, CLAUDE_SCOPE);
+    const { result, loadHand } = await report(w, fresh.access_token);
+    // No scan in this fixture, so it stops at 「還沒有手型掃描紀錄」, past the scope gate.
+    expect(loadHand).toHaveBeenCalled();
+    expect(result.structuredContent.stored).toBe(false);
+    expect(result.structuredContent.message).toContain("掃描");
+    expect(result.structuredContent.message).not.toContain("中斷");
   });
 });

@@ -18,7 +18,8 @@
  * date, whether the sizes were typed, fit results) say the same thing; the
  * policy has the full list. Since 2026-12-15 `report_outcome` also writes
  * (a report row; comfort and size feel into that mouse's questionnaire
- * answer), so the screen names that too (`canSaveHeading` / `canSave`).
+ * answer), so the screen names that too (`canSaveHeading` / `canSave`),
+ * only when the request grants `passport:report` (2026-12-15, candidate).
  *
  * Words follow Pencil AU-2 / AU-3 (2026-12-13) except where the code says
  * otherwise: the profile page is 「我的檔案」 (not 「帳號頁」), the policy's

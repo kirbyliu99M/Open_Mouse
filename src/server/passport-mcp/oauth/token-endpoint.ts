@@ -27,7 +27,7 @@ import {
   type OAuthConfig,
   type OAuthRuntime,
 } from "./config";
-import { hasScope, wantsRefreshToken } from "./authorize-params";
+import { canReport, hasScope, wantsRefreshToken } from "./authorize-params";
 import { clientIdHash, resolveClient } from "./clients";
 import { makeFamilyId, type GrantStore } from "./grant-store";
 import { verifyPkce } from "./pkce";
@@ -159,8 +159,10 @@ async function redeem(
 
   const now = nowSeconds(runtime);
   // The family id carries the code's issue time, for the account page's
-  // 「連接時間」; deterministic, so a replayed code revokes this same family.
-  const fam = makeFamilyId(code.iat, code.jti);
+  // 「連接時間」, and `.w` when the consent included passport:report (display
+  // only, 2026-12-15); deterministic, so a replayed code revokes this same
+  // family.
+  const fam = makeFamilyId(code.iat, code.jti, canReport(code.sc));
   const cid = code.cid;
   const offline = wantsRefreshToken(code.sc);
   const rt = offline
@@ -233,6 +235,10 @@ async function refresh(
   // the request names one (hardening 2026-12-13).
   if (rt.res !== config.resource) return oauthError("invalid_grant");
 
+  // Never wider than the family's consent (2026-12-15): a refresh token
+  // minted before passport:report existed has no `passport:report` in `sc`,
+  // so asking for it here is invalid_scope and its access tokens stay
+  // read-only. Only a new consent adds it.
   let scope = rt.sc;
   const asked = form.get("scope");
   if (asked !== null) {

@@ -27,10 +27,14 @@ export const FAMILY_MAX_S = 90 * 24 * 60 * 60;
 
 const JTI = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 /**
- * A family id: `<base36 seconds>.<jti>` (`makeFamilyId`), or a bare jti for a
- * family started before that format (hardening 2026-12-13).
+ * A family id: `<base36 seconds>.<jti>` (`makeFamilyId`), the same with
+ * `.w` when the grant includes `passport:report` (2026-12-15, candidate), or
+ * a bare jti for a family started before the time format (hardening
+ * 2026-12-13). Older ids still open, so tokens issued before stay valid.
  */
-const FAM = z.string().regex(/^(?:[0-9a-z]{1,10}\.)?[A-Za-z0-9_-]{22}$/);
+const FAM = z
+  .string()
+  .regex(/^(?:[0-9a-z]{1,10}\.[A-Za-z0-9_-]{22}(?:\.w)?|[A-Za-z0-9_-]{22})$/);
 const SECONDS = z.number().int().nonnegative();
 
 /** `b64url(sha256(token))`: the only form of a token the database ever holds. */

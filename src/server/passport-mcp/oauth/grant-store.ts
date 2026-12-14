@@ -82,6 +82,9 @@ export function assertSafeIdPart(value: string, what: string): void {
   }
 }
 
+/** Marks a family whose grant includes `passport:report` (`makeFamilyId`). */
+export const REPORT_FAMILY_SUFFIX = ".w";
+
 /**
  * A family id that carries when the connection was made (hardening
  * 2026-12-13, candidate; Pencil AU-6 「連接時間」 without a migration):
@@ -89,17 +92,37 @@ export function assertSafeIdPart(value: string, what: string): void {
  * jti), not from the redemption clock, so a replayed code names the same
  * family and its revocation still finds the grant. The code is redeemed
  * within its 130 s life, so the time is the moment of consent ± 2 minutes.
+ *
+ * `canReport` (2026-12-15, candidate, 未拍板): a family whose code carried
+ * `passport:report` gets the suffix `.w`, so 「我的檔案」 can tell a connection
+ * that saves reports from a read-only one without a migration. Display only:
+ * what a call may do is decided by the access token's `sc`, never by this
+ * suffix. Same code, same suffix, so a replayed code still names the family.
  */
-export function makeFamilyId(issuedAtS: number, jti: string): string {
+export function makeFamilyId(
+  issuedAtS: number,
+  jti: string,
+  canReport = false,
+): string {
   if (!Number.isSafeInteger(issuedAtS) || issuedAtS < 0) {
     throw new Error("bad family time");
   }
-  const fam = `${issuedAtS.toString(36)}.${jti}`;
+  const fam = `${issuedAtS.toString(36)}.${jti}${canReport ? REPORT_FAMILY_SUFFIX : ""}`;
   assertSafeIdPart(fam, "fam");
   return fam;
 }
 
-const FAMILY_ID = /^([0-9a-z]{1,10})\.[A-Za-z0-9_-]{22}$/;
+const FAMILY_ID = /^([0-9a-z]{1,10})\.[A-Za-z0-9_-]{22}(\.w)?$/;
+
+/**
+ * Whether the family was granted `passport:report`, read from its id. An
+ * older id (bare jti, or time + jti without the suffix) is read-only.
+ */
+export function familyCanReport(fam: string): boolean {
+  const m = FAMILY_ID.exec(fam);
+  return m !== null && m[2] === REPORT_FAMILY_SUFFIX;
+}
+
 /** 2020-01-01: anything earlier is not a time we wrote. */
 const FAMILY_EPOCH_MIN_S = 1_577_836_800;
 

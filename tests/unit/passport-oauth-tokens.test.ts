@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAuthorizeQuery,
+  canReport,
   normaliseScope,
   parseAuthorizeRequest,
 } from "../../src/server/passport-mcp/oauth/authorize-params";
@@ -196,7 +197,8 @@ describe("parseAuthorizeRequest", () => {
     expect(r.kind).toBe("ok");
     if (r.kind !== "ok") return;
     expect(r.req.state).toBeNull();
-    expect(r.req.scope).toBe("passport:read");
+    // No scope asked: every resource scope (2026-12-15, option B).
+    expect(r.req.scope).toBe("passport:read passport:report");
   });
 
   it("refuses duplicated non-client parameters with invalid_request", () => {
@@ -210,15 +212,37 @@ describe("parseAuthorizeRequest", () => {
   });
 
   it("normalises scope: sorted, deduplicated, passport:read always granted", () => {
-    expect(normaliseScope(null)).toBe("passport:read");
-    expect(normaliseScope("")).toBe("passport:read");
-    expect(normaliseScope("offline_access")).toBe(
-      "offline_access passport:read",
-    );
     expect(normaliseScope("passport:read  passport:read offline_access")).toBe(
       "offline_access passport:read",
     );
     expect(normaliseScope("passport:write")).toBeNull();
+    expect(normaliseScope("passport:read admin")).toBeNull();
+  });
+
+  it("passport:report (option B): granted when no resource scope is named, or when asked; never when only read is asked", () => {
+    // Nothing, or only offline_access: every resource scope.
+    expect(normaliseScope(null)).toBe("passport:read passport:report");
+    expect(normaliseScope("")).toBe("passport:read passport:report");
+    expect(normaliseScope("offline_access")).toBe(
+      "offline_access passport:read passport:report",
+    );
+    // What claude.ai sends now: the 401's scope plus offline_access.
+    expect(normaliseScope("passport:read passport:report offline_access")).toBe(
+      "offline_access passport:read passport:report",
+    );
+    // Report alone still reads: every tool needs passport:read.
+    expect(normaliseScope("passport:report")).toBe(
+      "passport:read passport:report",
+    );
+    // Read only, as every client asked before 2026-12-15: no report.
+    expect(normaliseScope("passport:read")).toBe("passport:read");
+    expect(normaliseScope("passport:read offline_access")).toBe(
+      "offline_access passport:read",
+    );
+    expect(canReport("offline_access passport:read")).toBe(false);
+    expect(canReport("offline_access passport:read passport:report")).toBe(
+      true,
+    );
   });
 
   it("rebuilds the authorize query from validated fields only", () => {

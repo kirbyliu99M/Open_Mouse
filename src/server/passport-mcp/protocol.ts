@@ -126,6 +126,13 @@ export interface PassportDeps {
     slug: string,
     report: OutcomeReport,
   ) => Promise<SaveOutcomeResult>;
+  /**
+   * The OAuth route's token lacks `passport:report` (2026-12-15, Kirby's
+   * option B; candidate, 未拍板): `saveOutcome` is unset, and
+   * `report_outcome` says to disconnect and reconnect instead of the legacy
+   * route's message. The tool stays listed.
+   */
+  reportNeedsReconnect?: boolean;
 }
 
 // ---- tools ---------------------------------------------------------------
@@ -273,7 +280,9 @@ export const TOOLS = [
     description:
       // Fixer 2026-12-15: says the questionnaire answer for that mouse is
       // replaced, and that low comfort does not fine-tune. candidate, 未拍板 (2026-12-15).
-      "使用者用過（或決定不買）一支滑鼠後回報結果：留著、退貨、還在考慮、沒買，可加舒適度、長寬高的感覺、握法和一句備註。會存到使用者的 Palmate 帳號（連到最近一次掃描），使用者可在「我的檔案」頁查看或刪除。留著或退貨時，如果舒適度和長、寬、高三項感覺都有回答，而且使用者在結果頁填過問卷，舒適度和長寬高感覺也會寫進這支滑鼠的問卷回答（取代之前對它的滿意度和長寬高回答）；舒適度偏低的回答目前不用來微調結果。名稱對不到滑鼠時不存。",
+      // Builder S 2026-12-15: last sentence names the passport:report
+      // condition. candidate, 未拍板 (2026-12-15).
+      "使用者用過（或決定不買）一支滑鼠後回報結果：留著、退貨、還在考慮、沒買，可加舒適度、長寬高的感覺、握法和一句備註。會存到使用者的 Palmate 帳號（連到最近一次掃描），使用者可在「我的檔案」頁查看或刪除。留著或退貨時，如果舒適度和長、寬、高三項感覺都有回答，而且使用者在結果頁填過問卷，舒適度和長寬高感覺也會寫進這支滑鼠的問卷回答（取代之前對它的滿意度和長寬高回答）；舒適度偏低的回答目前不用來微調結果。名稱對不到滑鼠，或連接時沒有允許存回報，都不會存。",
     inputSchema: {
       type: "object",
       properties: {
@@ -418,6 +427,11 @@ const CALIBRATION_NOTE: Record<CalibrationStatus, string | null> = {
 const OUTCOME_SAVED =
   "已存到你的 Palmate 帳號，可以在「我的檔案」頁查看或刪除。";
 const OUTCOME_UNAVAILABLE = "目前還不能存檔，這筆回報沒有存下來，請稍後再試。";
+// A connection made without passport:report (before 2026-12-15, or a client
+// that asked for read only): reconnecting asks for it. candidate, 未拍板
+// (2026-12-15).
+const OUTCOME_NO_SCOPE =
+  "這個連接沒有開放存回報，這筆回報沒有存下來。請在 AI 助理裡中斷 Palmate 的連接，再重新連接一次，就能存回報。";
 // The legacy signed-link route can never save, so "try later" would mislead.
 // candidate, 未拍板 (2026-12-15).
 const OUTCOME_LEGACY =
@@ -599,12 +613,15 @@ export async function callTool(
         outcome: OUTCOME_ZH[a.outcome],
       };
       if (!deps.saveOutcome) {
-        // Only the legacy signed-link route leaves it unset.
+        // The OAuth route without passport:report, or the legacy signed-link
+        // route; neither stores anything.
         return ok({
           ...said,
           stored: false,
           mouse: a.mouse,
-          message: OUTCOME_LEGACY,
+          message: deps.reportNeedsReconnect
+            ? OUTCOME_NO_SCOPE
+            : OUTCOME_LEGACY,
         });
       }
       const hand = await deps.loadHand({});

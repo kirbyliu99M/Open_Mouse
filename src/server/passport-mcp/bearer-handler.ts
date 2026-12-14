@@ -11,6 +11,12 @@
  * The identity is the token's `sub` and nothing else; it goes straight to
  * the same `buildDeps(userId)` the legacy route uses. Tokens are read from
  * the Authorization header only, never from the query or body.
+ *
+ * `passport:report` (2026-12-15, Kirby's option B; candidate, 未拍板): a
+ * token without it still calls every tool, but `saveOutcome` is removed
+ * before the protocol layer sees the deps, so `report_outcome` cannot store
+ * anything, and it answers with how to reconnect (`reportNeedsReconnect`).
+ * Not a 403 step-up: Claude's handling of that was not verified here.
  */
 import { ALLOWED_ORIGINS } from "./handler";
 import { handleParsedMcp, readMcpBody, type PassportDeps } from "./protocol";
@@ -21,7 +27,7 @@ import {
   type OAuthConfig,
   type OAuthRuntime,
 } from "./oauth/config";
-import { hasScope } from "./oauth/authorize-params";
+import { canReport, hasScope } from "./oauth/authorize-params";
 import type { GrantStore } from "./oauth/grant-store";
 import { buildWwwAuthenticate, type BearerChallenge } from "./oauth/metadata";
 import { MAX_TOKEN_LENGTH } from "./oauth/seal";
@@ -153,7 +159,11 @@ export async function handleBearerMcpRequest(
   }
 
   const sub = access.sub;
-  const base = deps.buildDeps(sub);
+  const built = deps.buildDeps(sub);
+  // Old tokens (issued before passport:report existed) land here too.
+  const base: PassportDeps = canReport(access.sc)
+    ? built
+    : { ...built, saveOutcome: undefined, reportNeedsReconnect: true };
   const recordActivity = deps.recordActivity;
   const passportDeps: PassportDeps = recordActivity
     ? {

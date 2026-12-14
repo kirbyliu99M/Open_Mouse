@@ -1091,6 +1091,26 @@ describe("tools", () => {
       expect(loadHand).not.toHaveBeenCalled();
     });
 
+    it("OAuth token without passport:report: nothing is saved, it says to disconnect and reconnect, never reads the hand", async () => {
+      const loadHand = vi.fn(async () => withScan);
+      const r = await callTool(
+        "report_outcome",
+        { mouse: "G703", outcome: "kept", comfort: 4 },
+        { ...deps(), loadHand, reportNeedsReconnect: true },
+      );
+      expect(r.isError).toBe(false);
+      expect(r.structuredContent).toMatchObject({
+        received: true,
+        stored: false,
+        outcome: "留著",
+      });
+      expect(r.structuredContent.message).toContain("沒有存下來");
+      expect(r.structuredContent.message).toContain("中斷");
+      expect(r.structuredContent.message).toContain("重新連接");
+      expect(r.structuredContent.message).not.toContain("舊的連接方式");
+      expect(loadHand).not.toHaveBeenCalled();
+    });
+
     it("saves against the latest scan with the resolved slug, the feel and the rest", async () => {
       const saveOutcome = saving();
       const r = await callTool(

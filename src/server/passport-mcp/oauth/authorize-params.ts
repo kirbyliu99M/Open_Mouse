@@ -11,6 +11,8 @@
 import {
   OFFLINE_SCOPE,
   PASSPORT_SCOPE,
+  REPORT_SCOPE,
+  RESOURCE_SCOPES,
   SUPPORTED_SCOPES,
   canonicalResource,
   type OAuthConfig,
@@ -40,7 +42,11 @@ export interface AuthorizeRequest {
   codeChallengeMethod: "S256";
   /** Canonical form; equals `config.resource`. */
   resource: string;
-  /** Space-separated, sorted, always includes `passport:read`. */
+  /**
+   * Space-separated, sorted, always includes `passport:read`; includes
+   * `passport:report` unless the client asked for resource scopes without it
+   * (`normaliseScope`).
+   */
   scope: string;
 }
 
@@ -85,14 +91,37 @@ export function buildRedirectUrl(
   return url.toString();
 }
 
-/** Normalised scope, or null when it asks for something we do not offer. */
+/**
+ * Normalised scope, or null when it asks for something we do not offer.
+ *
+ * The rule (2026-12-15, Kirby's option B; candidate, 未拍板):
+ *  - `passport:read` is always granted: every tool needs it.
+ *  - No resource scope asked (no `scope`, an empty one, or only
+ *    `offline_access`) grants EVERY resource scope, so `passport:report` too.
+ *    That is what Claude asks for anyway: its documented rule is "the `scope`
+ *    of the 401's WWW-Authenticate, else the PRM `scopes_supported`, plus
+ *    `offline_access` when the AS metadata lists it" (claude.com/docs,
+ *    connectors/building/authentication, checked 2026-12-15). Our 401 and
+ *    PRM both name `passport:read passport:report` (`./metadata.ts`), so a
+ *    fresh connect from claude.ai asks for, and gets, both.
+ *  - A client that names resource scopes gets exactly those (plus read): a
+ *    client asking only `passport:read` gets a read-only connection, and
+ *    `report_outcome` then stores nothing.
+ * The consent screen shows the 「可以存到你的帳號」 section only when
+ * `passport:report` is in the result.
+ */
 export function normaliseScope(raw: string | null): string | null {
   const asked = (raw ?? "").split(" ").filter((s) => s.length > 0);
   if (!asked.every((s) => (SUPPORTED_SCOPES as readonly string[]).includes(s)))
     return null;
-  // passport:read is the only resource scope, so it is always granted; asking
-  // only for offline_access still means "read the passport, keep it fresh".
-  const granted = new Set([PASSPORT_SCOPE, ...asked]);
+  const namesResource = asked.some((s) =>
+    (RESOURCE_SCOPES as readonly string[]).includes(s),
+  );
+  const granted = new Set([
+    PASSPORT_SCOPE,
+    ...(namesResource ? [] : RESOURCE_SCOPES),
+    ...asked,
+  ]);
   return [...granted].sort().join(" ");
 }
 
@@ -102,6 +131,14 @@ export function hasScope(scope: string, wanted: string): boolean {
 
 export function wantsRefreshToken(scope: string): boolean {
   return hasScope(scope, OFFLINE_SCOPE);
+}
+
+/**
+ * Whether `report_outcome` may store (2026-12-15, candidate). A token or
+ * grant issued before `passport:report` existed never has it: read-only.
+ */
+export function canReport(scope: string): boolean {
+  return hasScope(scope, REPORT_SCOPE);
 }
 
 export function parseAuthorizeRequest(

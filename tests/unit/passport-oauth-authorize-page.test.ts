@@ -176,6 +176,25 @@ describe("buildAuthorizePageModel", () => {
     ).toBe(false);
   });
 
+  it("canSave follows the granted scope: claude.ai's request or no scope → true, read only → false", async () => {
+    const cases: [string | null, boolean][] = [
+      ["passport:read passport:report offline_access", true],
+      [null, true],
+      ["offline_access", true],
+      ["passport:read offline_access", false],
+      ["passport:read", false],
+    ];
+    for (const [scope, canSave] of cases) {
+      const model = await buildAuthorizePageModel(
+        input({ query: authorizeQuery({ scope }) }),
+      );
+      expect(model.kind).toBe("consent");
+      expect((model as { canSave: boolean }).canSave, String(scope)).toBe(
+        canSave,
+      );
+    }
+  });
+
   it("omits the state field when the client sent none", async () => {
     const model = await buildAuthorizePageModel(
       input({ query: authorizeQuery({ state: null }) }),
@@ -241,6 +260,7 @@ describe("the views", () => {
   function consentHtml(
     copy = zhTW,
     email: string | null = "kirby.liu@example.org",
+    canSave = true,
   ) {
     return renderToStaticMarkup(
       createElement(ConsentView, {
@@ -250,6 +270,7 @@ describe("the views", () => {
         backUrl,
         account: { email, name: "Kirby", image: null },
         fields,
+        canSave,
         switchAccountAction: noop,
       }),
     );
@@ -343,6 +364,17 @@ describe("the views", () => {
     expect(html.indexOf(zhTW.canSaveHeading("Claude"))).toBeLessThan(
       html.indexOf(zhTW.cannotHeading),
     );
+  });
+
+  it("without passport:report the 「可以存到你的帳號」 section is not shown; the title stays", () => {
+    const html = consentHtml(zhTW, "kirby.liu@example.org", false);
+    expect(html).not.toContain(zhTW.canSaveHeading("Claude"));
+    for (const item of zhTW.canSave) expect(html).not.toContain(item);
+    expect(html).toContain(zhTW.consentTitle("Claude"));
+    for (const item of zhTW.canRead) expect(html).toContain(item);
+    expect(html).toContain(zhTW.cannotHeading);
+    const enHtml = consentHtml(en, "kirby.liu@example.org", false);
+    expect(enHtml).not.toContain(en.canSaveHeading("Claude"));
   });
 
   it("renders in English from the en table", () => {

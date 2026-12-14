@@ -474,7 +474,7 @@ describe("metadata", () => {
     expect(buildProtectedResourceMetadata(makeConfig())).toEqual({
       resource: RESOURCE,
       authorization_servers: [ISSUER],
-      scopes_supported: ["passport:read"],
+      scopes_supported: ["passport:read", "passport:report"],
       bearer_methods_supported: ["header"],
       resource_name: "Palmate 手型護照",
     });
@@ -490,7 +490,7 @@ describe("metadata", () => {
       grant_types_supported: ["authorization_code", "refresh_token"],
       token_endpoint_auth_methods_supported: ["none"],
       code_challenge_methods_supported: ["S256"],
-      scopes_supported: ["passport:read", "offline_access"],
+      scopes_supported: ["passport:read", "passport:report", "offline_access"],
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
     });
@@ -503,14 +503,14 @@ describe("metadata", () => {
   it("builds the three WWW-Authenticate challenges", () => {
     const c = makeConfig();
     const rm = `resource_metadata="${ISSUER}/.well-known/oauth-protected-resource/api/mcp"`;
-    expect(buildWwwAuthenticate(c, "missing")).toBe(
-      `Bearer ${rm}, scope="passport:read"`,
-    );
+    // Both resource scopes: Claude requests the 401's scope (2026-12-15).
+    const sc = `scope="passport:read passport:report"`;
+    expect(buildWwwAuthenticate(c, "missing")).toBe(`Bearer ${rm}, ${sc}`);
     expect(buildWwwAuthenticate(c, "invalid_token")).toBe(
-      `Bearer error="invalid_token", ${rm}, scope="passport:read"`,
+      `Bearer error="invalid_token", ${rm}, ${sc}`,
     );
     expect(buildWwwAuthenticate(c, "insufficient_scope")).toBe(
-      `Bearer error="insufficient_scope", scope="passport:read", ${rm}`,
+      `Bearer error="insufficient_scope", ${sc}, ${rm}`,
     );
   });
 

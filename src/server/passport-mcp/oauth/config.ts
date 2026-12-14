@@ -10,10 +10,23 @@
  */
 import { randomBytes as nodeRandomBytes } from "node:crypto";
 
-/** The one resource scope. `offline_access` only asks for a refresh token. */
+/**
+ * Resource scopes (2026-12-15, Kirby's option B; candidate, 未拍板):
+ *  - `passport:read`: read the hand passport. Every token has it.
+ *  - `passport:report`: `report_outcome` may store a report (and replace that
+ *    mouse's questionnaire answers). A token without it stores nothing.
+ * `offline_access` only asks for a refresh token.
+ */
 export const PASSPORT_SCOPE = "passport:read";
+export const REPORT_SCOPE = "passport:report";
 export const OFFLINE_SCOPE = "offline_access";
-export const SUPPORTED_SCOPES = [PASSPORT_SCOPE, OFFLINE_SCOPE] as const;
+/** Every resource scope, in the order the metadata and the 401 name them. */
+export const RESOURCE_SCOPES = [PASSPORT_SCOPE, REPORT_SCOPE] as const;
+export const SUPPORTED_SCOPES = [
+  PASSPORT_SCOPE,
+  REPORT_SCOPE,
+  OFFLINE_SCOPE,
+] as const;
 
 /** Path of the MCP endpoint under the issuer. No trailing slash. */
 export const MCP_PATH = "/api/mcp";

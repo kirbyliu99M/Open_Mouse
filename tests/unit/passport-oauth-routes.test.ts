@@ -240,7 +240,7 @@ describe("POST /api/mcp", () => {
     const res = await mcpRoute.POST(mcpPost(rpc("initialize")));
     expect(res.status).toBe(401);
     expect(res.headers.get("www-authenticate")).toBe(
-      `Bearer resource_metadata="${ISSUER}/.well-known/oauth-protected-resource/api/mcp", scope="passport:read"`,
+      `Bearer resource_metadata="${ISSUER}/.well-known/oauth-protected-resource/api/mcp", scope="passport:read passport:report"`,
     );
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(state.storeCalls).toBe(0);

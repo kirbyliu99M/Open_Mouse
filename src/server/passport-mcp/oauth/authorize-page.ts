@@ -24,6 +24,7 @@ import { isUserAllowed, type OAuthConfig, type OAuthRuntime } from "./config";
 import {
   buildAuthorizeQuery,
   buildRedirectUrl,
+  canReport,
   parseAuthorizeRequest,
   type AuthorizeRequest,
   type ParamSource,
@@ -55,6 +56,11 @@ export type AuthorizePageModel =
       host: string;
       backUrl: string;
       fields: readonly ConsentField[];
+      /**
+       * The request's scope includes `passport:report` (2026-12-15,
+       * candidate): only then does the screen show 「可以存到你的帳號」.
+       */
+      canSave: boolean;
     };
 
 export interface AuthorizePageInput {
@@ -143,6 +149,7 @@ export async function buildAuthorizePageModel(
     host,
     backUrl,
     fields: consentFields(req, ticket),
+    canSave: canReport(req.scope),
   };
 }
 
