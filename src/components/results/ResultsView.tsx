@@ -53,6 +53,7 @@ import { ResultFeedbackSheet } from "./ResultFeedbackSheet";
 import { ResultsDetails } from "./ResultsDetails";
 import { ResultsRescanLink, ResultsTopBar } from "./ResultsTopBar";
 import { ShareCardButton } from "./share/ShareCardButton";
+import { PassportCopyButton } from "./PassportCopyButton";
 import type { SharePick } from "./share/input";
 import { SimilarHands } from "./SimilarHands";
 import { PrintOpenDetails } from "./PrintOpenDetails";
@@ -694,6 +695,17 @@ export function ResultsView({
           {...shareHandlers("bottom", shareOverall)}
         />
       </div>
+
+      {/* 「複製手型護照」 (demo prep 2026-12-15, candidate): a real scan only
+          (the demo has no hand numbers to read). Always the overall ranking,
+          like the share card, on every screen width. */}
+      {scanId && (
+        <PassportCopyButton
+          scanId={scanId}
+          response={response}
+          language={language}
+        />
+      )}
 
       <ResultsRescanLink
         language={language}

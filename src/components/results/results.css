@@ -816,6 +816,55 @@
   display: flex;
   justify-content: center;
 }
+/* 「複製手型護照」 (demo prep 2026-12-15, candidate): a secondary text button
+   (BTN-1 style B) with one hint line, under the share button on every width. */
+.results-passport {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  margin-top: 1rem;
+  text-align: center;
+}
+.results-passport-button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  font-weight: 600;
+}
+.results-passport-button[aria-disabled="true"] {
+  cursor: progress;
+}
+.results-passport-hint,
+.results-passport-status {
+  margin: 0;
+  color: #b5b5bd;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.results-passport-status:empty {
+  display: none;
+}
+.results-passport-text {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 36rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid #3a3a3d;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: left;
+  resize: vertical;
+}
+@media print {
+  .results-passport {
+    display: none;
+  }
+}
 .results-hero-actions {
   display: flex;
   flex-wrap: wrap;
