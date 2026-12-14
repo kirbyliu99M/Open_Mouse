@@ -4,6 +4,7 @@ import {
   type HandMeasurements,
 } from "../../src/lib/contracts/measurement";
 import { scanMeasurementsPath } from "../../src/lib/contracts/routes";
+import { engineScaleMeasurements } from "../../src/lib/fit/fit-scale";
 import { handleScanMeasurements } from "../../src/server/scans/measurements";
 import type { OwnedScan, ScanRepo } from "../../src/server/scans/repo";
 
@@ -74,8 +75,30 @@ describe("GET /api/scans/{scanId}/measurements: a successful read", () => {
       scanId: SCAN_ID,
       hand: "right",
       measurements: FULL,
+      // Not parallax-corrected: the engine-scale pair is the stored pair.
+      shownMm: { handLengthMm: 183.4, palmWidthMm: 84.7 },
     });
     expect(body.measurements.handLengthMm).toBe(183.4);
+  });
+
+  it("sends the scan's date and the engine-scale pair for the copyable 手型護照 (demo prep 2026-12-15)", async () => {
+    const res = await handleScanMeasurements(get(), SCAN_ID, {
+      repo: repoReturning({
+        ...owned(FULL),
+        parallaxCorrected: true,
+        createdAt: new Date("2026-12-14T17:30:00Z"),
+      }),
+      getUserId: async () => null,
+    });
+    const body = scanMeasurementsResponseSchema.parse(await res.json());
+    expect(body.scannedAt).toBe("2026-12-14T17:30:00.000Z");
+    const shown = engineScaleMeasurements(FULL, true);
+    expect(body.shownMm).toEqual({
+      handLengthMm: shown.handLengthMm,
+      palmWidthMm: shown.palmWidthMm,
+    });
+    // The stored values stay as stored for the viewer.
+    expect(body.measurements).toEqual(FULL);
   });
 
   it("reports the hand the scan stored", async () => {
@@ -105,6 +128,7 @@ describe("GET /api/scans/{scanId}/measurements: a successful read", () => {
       "hand",
       "measurements",
       "scanId",
+      "shownMm",
     ]);
     expect(JSON.stringify(body)).not.toContain("claw");
   });

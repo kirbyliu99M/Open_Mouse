@@ -3,6 +3,7 @@ import {
   type HandMeasurements,
 } from "../../lib/contracts/measurement";
 import { scanSubmitResponseSchema } from "../../lib/contracts/routes";
+import { engineScaleMeasurements } from "../../lib/fit/fit-scale";
 import { UNKNOWN_IP_KEY, resolveClientIp } from "../analysis/ip";
 import { readSessionCookie } from "./cookies";
 import type { RateLimiter } from "./rate-limit-config";
@@ -93,10 +94,25 @@ export async function handleScanMeasurements(
     });
     if (!owned) return json(404, { error: "Scan not found." });
 
+    // The engine-scale pair and the scan's date are for the copyable
+    // 手型護照 (demo prep 2026-12-15, candidate): the same hand numbers the
+    // account page and the connector show.
+    const shown = engineScaleMeasurements(
+      owned.measurements,
+      owned.parallaxCorrected,
+    );
     const body = scanMeasurementsResponseSchema.parse({
       scanId,
       hand: owned.hand,
       measurements: withoutAbsentFields(owned.measurements),
+      ...(owned.createdAt instanceof Date &&
+      !Number.isNaN(owned.createdAt.getTime())
+        ? { scannedAt: owned.createdAt.toISOString() }
+        : {}),
+      shownMm: {
+        handLengthMm: shown.handLengthMm,
+        palmWidthMm: shown.palmWidthMm,
+      },
     });
     return json(200, body);
   } catch {

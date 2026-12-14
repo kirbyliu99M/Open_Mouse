@@ -70,9 +70,13 @@ describe("GET /api/scans/{scanId}/measurements on a real database", () => {
     const text = await res.text();
     expect(text).not.toContain("null");
     const body = scanMeasurementsResponseSchema.parse(JSON.parse(text));
+    // The scan's own date (demo prep 2026-12-15): a real timestamp from the row.
+    expect(Number.isNaN(Date.parse(body.scannedAt ?? ""))).toBe(false);
     expect(body).toEqual({
       scanId,
       hand: "left",
+      scannedAt: body.scannedAt,
+      shownMm: { handLengthMm: 183.4, palmWidthMm: 84.7 },
       measurements: {
         handLengthMm: 183.4,
         palmLengthMm: 101.3,

@@ -42,6 +42,12 @@ export interface OwnedScan {
    * the measurement version, so older corrected records are scaled too (D3).
    */
   parallaxCorrected?: boolean | null;
+  /**
+   * When the scan was made (`scans.created_at`). Absent from repos that do not
+   * read it; only the measurements route sends it (as `scannedAt`, for the
+   * copyable 手型護照; demo prep 2026-12-15, candidate).
+   */
+  createdAt?: Date;
 }
 
 /**

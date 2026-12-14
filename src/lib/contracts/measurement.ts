@@ -627,6 +627,24 @@ export const scanMeasurementsResponseSchema = z.strictObject({
   scanId: z.string().uuid(),
   hand: z.enum(["left", "right"]),
   measurements: handMeasurementsSchema,
+  /**
+   * Demo prep 2026-12-15 (candidate, 未拍板), for the results page's copyable
+   * 手型護照: when the scan was made (ISO 8601, UTC). Absent when the repo
+   * did not report it.
+   */
+  scannedAt: z.string().datetime().optional(),
+  /**
+   * Demo prep 2026-12-15 (candidate, 未拍板): hand length and palm width on
+   * the engine's scale (`engineScaleMeasurements`, src/lib/fit/fit-scale.ts),
+   * the numbers the account page and the hand-passport connector show.
+   * `measurements` stays exactly as stored (the 3D viewer reads it).
+   */
+  shownMm: z
+    .strictObject({
+      handLengthMm: z.number().positive(),
+      palmWidthMm: z.number().positive(),
+    })
+    .optional(),
 });
 
 export type HandMeasurements = z.infer<typeof handMeasurementsSchema>;

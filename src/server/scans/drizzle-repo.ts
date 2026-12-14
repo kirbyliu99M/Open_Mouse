@@ -228,6 +228,7 @@ export function createDrizzleScanRepo(db = getDb()): ScanRepo {
       const rows = await db
         .select({
           hand: scans.hand,
+          createdAt: scans.createdAt,
           gripStyleStated: scans.gripStyleStated,
           palmThicknessStated: scans.palmThicknessStated,
           calibrationMethod: scanMeasurements.calibrationMethod,
@@ -260,6 +261,7 @@ export function createDrizzleScanRepo(db = getDb()): ScanRepo {
         palmThicknessStated: row.palmThicknessStated,
         calibrationMethod: row.calibrationMethod,
         parallaxCorrected: parallaxCorrectedOf(row.calibrationEvidence),
+        ...(row.createdAt instanceof Date ? { createdAt: row.createdAt } : {}),
         measurements: {
           handLengthMm: row.handLengthMm,
           palmLengthMm: row.palmLengthMm,
