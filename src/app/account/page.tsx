@@ -186,6 +186,7 @@ async function readAssistants(userId: string): Promise<AssistantsState | null> {
         label: r.label,
         expiresAt: r.expiresAt.toISOString(),
         connectedAt: r.connectedAt?.toISOString() ?? null,
+        canReport: r.canReport,
       })),
     };
   } catch (error) {

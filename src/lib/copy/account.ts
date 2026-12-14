@@ -128,6 +128,13 @@ export interface AccountCopy {
   assistantConnectedOn: (date: string) => string;
   /** Under a row's name when the connection time is unknown; `date` is the expiry ("12/28"). */
   assistantActiveUntil: (date: string) => string;
+  /**
+   * Appended to a row's date line when the connection lacks
+   * `passport:report` (2026-12-15, candidate, 未拍板).
+   */
+  assistantReadOnly: string;
+  /** Under the list when any row is read only: how to get reports saved. */
+  assistantsReadOnlyNote: string;
   disconnect: string;
   disconnecting: string;
   /** Shown when there is more than one connection, or the list could not be read. */
@@ -275,12 +282,17 @@ export const zhTW: AccountCopy = {
 
   // CANDIDATE (草稿，未拍板, 2026-12-13): 已連接的 AI 助理.
   assistantsHeading: "已連接的 AI 助理",
-  // candidate, 未拍板 (2026-12-15): names the report_outcome write.
+  // candidate, 未拍板 (2026-12-15): names the report_outcome write, and
+  // since passport:report only when allowed at connect time.
   assistantsIntro:
-    "這些助理可以讀取你的手型和合手結果，也能在你要求時存下滑鼠使用回報。中斷後，助理就不能再讀取或存檔；已存的回報不會刪除。",
+    "這些助理可以讀取你的手型和合手結果；連接時允許的話，也能在你要求時存下滑鼠使用回報。中斷後，助理就不能再讀取或存檔；已存的回報不會刪除。",
   assistantFallbackName: "AI 助理",
   assistantConnectedOn: (date) => `${date} 連接`,
   assistantActiveUntil: (date) => `有效到 ${date}`,
+  // candidate, 未拍板 (2026-12-15): read-only connections (no passport:report).
+  assistantReadOnly: "只能讀取",
+  assistantsReadOnlyNote:
+    "標著「只能讀取」的連接不能存使用回報。要存的話，在 AI 助理裡中斷 Palmate 的連接，再重新連接一次。",
   disconnect: "中斷連接",
   disconnecting: "中斷中…",
   disconnectAll: "全部中斷連接",
@@ -430,12 +442,17 @@ export const en: AccountCopy = {
 
   // CANDIDATE (draft, 未拍板, 2026-12-13): connected AI assistants.
   assistantsHeading: "Connected AI assistants",
-  // candidate, 未拍板 (2026-12-15): names the report_outcome write.
+  // candidate, 未拍板 (2026-12-15): names the report_outcome write, and
+  // since passport:report only when allowed at connect time.
   assistantsIntro:
-    "These assistants can read your hand shape and fit results, and save a mouse report when you ask. Once you disconnect, they can't do either; reports already saved stay.",
+    "These assistants can read your hand shape and fit results; if you allowed it when connecting, they can also save a mouse report when you ask. Once you disconnect, they can't do either; reports already saved stay.",
   assistantFallbackName: "AI assistant",
   assistantConnectedOn: (date) => `Connected ${date}`,
   assistantActiveUntil: (date) => `Active until ${date}`,
+  // candidate, 未拍板 (2026-12-15): read-only connections (no passport:report).
+  assistantReadOnly: "Read only",
+  assistantsReadOnlyNote:
+    "Connections marked Read only can't save mouse reports. To save them, disconnect Palmate in the assistant and connect it again.",
   disconnect: "Disconnect",
   disconnecting: "Disconnecting…",
   disconnectAll: "Disconnect all",

@@ -23,6 +23,7 @@ import {
 } from "../../src/server/passport-mcp/oauth/drizzle-grant-store";
 import {
   codeIdentifier,
+  familyCanReport,
   familyIssuedAt,
   grantIdentifier,
   makeFamilyId,
@@ -94,6 +95,8 @@ describe("listConnectedAssistants", () => {
       expect(c.expiresAt.getTime()).toBeGreaterThan(Date.now());
       // Older-format ids carry no time: the page falls back to 有效到.
       expect(c.connectedAt).toBeNull();
+      // ... and no passport:report: read only (2026-12-15).
+      expect(c.canReport).toBe(false);
     }
   });
 
@@ -104,6 +107,7 @@ describe("listConnectedAssistants", () => {
     const list = await listConnectedAssistants(db, A);
     expect(list[0]).toMatchObject({ family: fam });
     expect(list[0]!.connectedAt).toEqual(new Date(at * 1000));
+    expect(list[0]!.canReport).toBe(false);
     // And it can be disconnected by that id.
     expect(parseDisconnectTarget(fam)).toEqual({ kind: "family", family: fam });
     await disconnectAssistants(store, A, { kind: "family", family: fam });
@@ -234,6 +238,37 @@ describe("family ids with a time (makeFamilyId / familyIssuedAt)", () => {
   });
 });
 
+describe("family ids that can report (passport:report, 2026-12-15)", () => {
+  const jti = "Ab_-".repeat(5) + "xy";
+
+  it("marks the family with .w; time still reads; the id stays identifier-safe", () => {
+    const fam = makeFamilyId(1_797_000_000, jti, true);
+    expect(fam.endsWith(".w")).toBe(true);
+    expect(familyCanReport(fam)).toBe(true);
+    expect(familyIssuedAt(fam)).toEqual(new Date(1_797_000_000_000));
+    expect(grantIdentifier(A, fam)).toBe(`mcp-rt:${A}:${fam}`);
+    expect(parseDisconnectTarget(fam)).toEqual({ kind: "family", family: fam });
+  });
+
+  it("every older id is read only", () => {
+    expect(familyCanReport(makeFamilyId(1_797_000_000, jti))).toBe(false);
+    expect(familyCanReport(jti)).toBe(false);
+    expect(familyCanReport(`${jti}.w`)).toBe(false); // no time: not ours
+    expect(familyCanReport(`abc.${jti}.x`)).toBe(false);
+  });
+
+  it("listConnectedAssistants reports which connection can save", async () => {
+    const full = makeFamilyId(1_797_100_000, "k".repeat(22), true);
+    const old = makeFamilyId(1_797_000_000, "m".repeat(22));
+    await addRow(grantIdentifier(A, full), `now() + interval '30 days'`);
+    await addRow(grantIdentifier(A, old), `now() + interval '29 days'`);
+    const list = await listConnectedAssistants(db, A);
+    const byFam = new Map(list.map((c) => [c.family, c.canReport]));
+    expect(byFam.get(full)).toBe(true);
+    expect(byFam.get(old)).toBe(false);
+  });
+});
+
 describe("assistantLabel", () => {
   it("is Claude for today's accepted clients", () => {
     expect(assistantLabel()).toBe("Claude");
@@ -292,9 +327,11 @@ describe("the copy (candidate, 未拍板)", () => {
   it("the policy draft names hash, expiry, connection time and account ID (red-team #14) in both languages", () => {
     const zh = JSON.stringify(legal.zhTW.privacySections);
     const en = JSON.stringify(legal.en.privacySections);
-    expect(zh).toContain("雜湊值、效期、連接時間和你的帳號編號");
+    expect(zh).toContain(
+      "雜湊值、效期、連接時間、是否允許存回報和你的帳號編號",
+    );
     expect(en).toContain(
-      "a hash of the connection code, its expiry, when you connected and your account ID",
+      "a hash of the connection code, its expiry, when you connected, whether it may save reports, and your account ID",
     );
     // 三.9 lists everything the tools send (present.ts), in step in both languages.
     const zh39 = legal.zhTW.privacySections[2]!.paragraphs.at(-1)!;

@@ -26,6 +26,7 @@ import type { GrantDb } from "./drizzle-grant-store";
 import {
   SAFE_ID_PART,
   assertSafeIdPart,
+  familyCanReport,
   familyIssuedAt,
   userRowPrefixes,
   type GrantStore,
@@ -43,6 +44,12 @@ export interface ConnectedAssistant {
   expiresAt: Date;
   /** When the connection was made, from the family id; null for an older id. */
   connectedAt: Date | null;
+  /**
+   * Whether the connection was granted `passport:report`, from the family id
+   * (`.w`, 2026-12-15, candidate). false for every connection made before:
+   * 「我的檔案」 marks it 「只能讀取」 so the person knows to reconnect.
+   */
+  canReport: boolean;
 }
 
 /**
@@ -96,7 +103,13 @@ export async function listConnectedAssistants(
     const family = typeof row.family === "string" ? row.family : "";
     const expiresAt = toDate(row.expires);
     if (!SAFE_ID_PART.test(family) || expiresAt === null) continue;
-    out.push({ family, label, expiresAt, connectedAt: familyIssuedAt(family) });
+    out.push({
+      family,
+      label,
+      expiresAt,
+      connectedAt: familyIssuedAt(family),
+      canReport: familyCanReport(family),
+    });
   }
   return out;
 }

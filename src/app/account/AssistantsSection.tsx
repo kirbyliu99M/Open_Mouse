@@ -15,6 +15,11 @@ export interface AssistantRow {
   expiresAt: string;
   /** ISO timestamp of when it was connected, or null when unknown (older id). */
   connectedAt: string | null;
+  /**
+   * Granted `passport:report` (2026-12-15, candidate, 未拍板). false: the
+   * row says 「只能讀取」 and a note says how to reconnect.
+   */
+  canReport: boolean;
 }
 
 export type AssistantsState =
@@ -24,7 +29,9 @@ export type AssistantsState =
  * 「已連接的 AI 助理」 (spec 3.7, 7.3; Pencil AU-6; candidate, 未拍板): the
  * description line (when there is anything to disconnect), one row
  * per connection (icon, name, 「M/D 連接」, a red 「中斷連接」 text button), and
- * the note that signing out does not disconnect. The page draws it only when
+ * the note that signing out does not disconnect. A connection without
+ * `passport:report` adds 「 · 只能讀取」 to its date line, and one note under
+ * the list says how to reconnect (2026-12-15, candidate, 未拍板). The page draws it only when
  * the OAuth env is set. Each button is a plain form posting to a server
  * action, so it works before hydration; the page re-renders after it.
  *
@@ -42,6 +49,7 @@ export function AssistantsSection({ state }: { state: AssistantsState }) {
   );
   const rows = state.kind === "ok" ? state.rows : [];
   const showAll = state.kind === "error" || rows.length > 1;
+  const anyReadOnly = rows.some((row) => !row.canReport);
 
   return (
     <section className="profile-section" aria-labelledby={headingId}>
@@ -63,13 +71,16 @@ export function AssistantsSection({ state }: { state: AssistantsState }) {
         <ul className="profile-rows">
           {rows.map((row) => {
             const name = row.label ?? copy.assistantFallbackName;
-            const meta = row.connectedAt
+            const date = row.connectedAt
               ? copy.assistantConnectedOn(
                   formatMonthDay(row.connectedAt, locale),
                 )
               : copy.assistantActiveUntil(
                   formatMonthDay(row.expiresAt, locale),
                 );
+            const meta = row.canReport
+              ? date
+              : `${date} · ${copy.assistantReadOnly}`;
             return (
               <li key={row.family}>
                 <div className="profile-row profile-mouse">
@@ -99,6 +110,9 @@ export function AssistantsSection({ state }: { state: AssistantsState }) {
             </li>
           )}
         </ul>
+      )}
+      {anyReadOnly && (
+        <p className="profile-fine">{copy.assistantsReadOnlyNote}</p>
       )}
       {result === "error" && (
         <p className="status-error" role="status">

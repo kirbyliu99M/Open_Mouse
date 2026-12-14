@@ -26,11 +26,13 @@ const row = (
   expiresAt: string,
   label: string | null = "Claude",
   connectedAt: string | null = null,
+  canReport = true,
 ) => ({
   family,
   label,
   expiresAt,
   connectedAt,
+  canReport,
 });
 
 describe("AssistantsSection", () => {
@@ -103,11 +105,50 @@ describe("AssistantsSection", () => {
       rows: [row("famOne", "2026-12-27T20:00:00.000Z")],
     });
     expect(zhTW.assistantsIntro).toBe(
-      "這些助理可以讀取你的手型和合手結果，也能在你要求時存下滑鼠使用回報。中斷後，助理就不能再讀取或存檔；已存的回報不會刪除。",
+      "這些助理可以讀取你的手型和合手結果；連接時允許的話，也能在你要求時存下滑鼠使用回報。中斷後，助理就不能再讀取或存檔；已存的回報不會刪除。",
     );
     const intro = html.indexOf(zhTW.assistantsIntro);
     expect(intro).toBeGreaterThan(html.indexOf(zhTW.assistantsHeading));
     expect(intro).toBeLessThan(html.indexOf("<ul"));
+  });
+
+  it("a read-only connection (no passport:report) says 只能讀取 and how to reconnect; others do not", () => {
+    const readOnly = render({
+      kind: "ok",
+      rows: [
+        row(
+          "famOld",
+          "2026-12-27T20:00:00.000Z",
+          "Claude",
+          "2026-12-12T17:00:00.000Z",
+          false,
+        ),
+        row(
+          "famNew",
+          "2027-01-05T04:00:00.000Z",
+          "Claude",
+          "2026-12-15T02:00:00.000Z",
+        ),
+      ],
+    });
+    const oldMeta = `${zhTW.assistantConnectedOn("12/13")} · ${zhTW.assistantReadOnly}`;
+    expect(readOnly).toContain(oldMeta);
+    expect(readOnly).toContain(
+      `aria-label="${zhTW.disconnectLabel("Claude", oldMeta)}"`,
+    );
+    expect(readOnly).toContain(zhTW.assistantsReadOnlyNote);
+    // Only the old row is marked.
+    expect(readOnly.split(zhTW.assistantReadOnly).length - 1).toBe(
+      // the row's meta, its aria-label, and the note quotes the word once
+      3,
+    );
+
+    const allFull = render({
+      kind: "ok",
+      rows: [row("famNew", "2027-01-05T04:00:00.000Z")],
+    });
+    expect(allFull).not.toContain(zhTW.assistantReadOnly);
+    expect(allFull).not.toContain(zhTW.assistantsReadOnlyNote);
   });
 
   it("a failed read still offers 全部中斷連接", () => {
