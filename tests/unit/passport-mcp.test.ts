@@ -16,9 +16,12 @@ import {
   HAND_TYPE_NOTE,
   normaliseName,
   presentEntry,
-  SCORES_HIDDEN_NOTE,
+  RESEARCH_GUIDANCE,
+  RESEARCH_HINT,
+  scoresHiddenNoteOf,
   similarNames,
 } from "../../src/server/passport-mcp/present";
+import { RESULTS_PAGE_COPY } from "../../src/lib/copy/results-page";
 import {
   CARD_RESOURCE,
   LATEST_PROTOCOL_VERSION,
@@ -100,14 +103,14 @@ function fit() {
   });
 }
 
-const record: HandRecord = {
+const record = {
   fit: fit(),
   measurements: makeMeasurements({ handLengthMm: 190.4, palmWidthMm: 88.6 }),
   scan: {
     scannedAt: new Date("2026-12-01T04:00:00Z"),
     calibrationMethod: "card-edge",
   },
-};
+} satisfies HandRecord;
 
 function deps(hand: HandRecord | null = record): PassportDeps {
   return {
@@ -250,7 +253,10 @@ describe("present", () => {
     });
     const r = buildRecommendation(f, {}, ORIGIN);
     expect(r.items.every((i) => i.band === null)).toBe(true);
-    expect(r.scoresHiddenNote).toBe(SCORES_HIDDEN_NOTE);
+    // The results page's own sentence for this direction (2026-12-15).
+    expect(r.scoresHiddenNote).toBe(
+      RESULTS_PAGE_COPY["zh-TW"].coverageNotice.above,
+    );
     expect(numbersIn(r)).toEqual([]);
   });
 
@@ -381,8 +387,129 @@ describe("present", () => {
       status: "ranked",
       band: "勉強可用",
       alternatives: ["Razer DeathAdder V3 Pro"],
+      alternativesBand: BANDS.bands.very_good.label,
     });
     expect(numbersIn(c)).toEqual([]);
+  });
+
+  describe("check_fit alternatives fall back to good (2026-12-15)", () => {
+    const noVeryGood = () =>
+      makeFit({
+        results: [
+          entry("a-one", "Acme", "One", 80, { rank: 1 }),
+          entry("a-two", "Acme", "Two", 76, {
+            rank: 2,
+            variants: [{ slug: "a-two-wl", model: "Two WL", weightG: 60 }],
+          }),
+          entry("a-three", "Acme", "Three", 74, { rank: 3 }),
+          entry("a-four", "Acme", "Four", 55, { rank: 4 }),
+        ],
+      });
+
+    it("no very good: the best two good shells, best first, labelled good", () => {
+      const c = buildCheckFit(noVeryGood(), "Acme Four", ORIGIN);
+      expect(c).toMatchObject({
+        band: BANDS.bands.fair.label,
+        alternatives: ["Acme One", "Acme Two"],
+        alternativesBand: BANDS.bands.good.label,
+      });
+      expect(numbersIn(c)).toEqual([]);
+    });
+
+    it("very good present: only very good ones, never padded with good", () => {
+      const c = buildCheckFit(record.fit, "G703", ORIGIN);
+      if (!c.found || c.status !== "ranked") throw new Error("not ranked");
+      expect(c.alternatives).toEqual(["Razer DeathAdder V3 Pro"]);
+    });
+
+    it("a good or very good mouse gets no alternatives", () => {
+      const c = buildCheckFit(noVeryGood(), "Acme Three", ORIGIN);
+      expect(c).toMatchObject({ alternatives: [], alternativesBand: null });
+    });
+
+    it("the checked mouse's own shell is never its alternative", () => {
+      const f = makeFit({
+        results: [
+          entry("a-one", "Acme", "One", 78, { rank: 1 }),
+          entry("a-four", "Acme", "Four", 40, { rank: 2 }),
+        ],
+      });
+      const c = buildCheckFit(f, "Acme Four", ORIGIN);
+      expect(c).toMatchObject({
+        alternatives: ["Acme One"],
+        alternativesBand: BANDS.bands.good.label,
+      });
+      const none = buildCheckFit(
+        makeFit({
+          results: [entry("a-four", "Acme", "Four", 40, { rank: 1 })],
+        }),
+        "Acme Four",
+        ORIGIN,
+      );
+      expect(none).toMatchObject({ alternatives: [], alternativesBand: null });
+    });
+  });
+
+  describe("out-of-range note = the results page's (2026-12-15)", () => {
+    const cov = (direction: "above" | "below" | null): FitCoverage => ({
+      lengthOutOfRange: true,
+      direction,
+      usedGripLengthTargetMm: 140,
+      catalogueLengthRangeMm: [100, 130],
+    });
+    const SITE = RESULTS_PAGE_COPY["zh-TW"].coverageNotice;
+
+    it.each([
+      ["above", SITE.above],
+      ["below", SITE.below],
+      [null, SITE.partial],
+    ] as const)("direction %s", (direction, text) => {
+      expect(scoresHiddenNoteOf(cov(direction))).toBe(text);
+      const f = makeFit({
+        results: record.fit.results,
+        coverage: cov(direction),
+      });
+      expect(buildRecommendation(f, {}, ORIGIN).scoresHiddenNote).toBe(text);
+      expect(buildCheckFit(f, "G703", ORIGIN)).toMatchObject({
+        scoresHiddenNote: text,
+        band: null,
+        alternatives: [],
+      });
+    });
+
+    it("partial mode no longer claims the hand is past every mouse", () => {
+      expect(scoresHiddenNoteOf(cov(null))).not.toContain(
+        "超出目錄裡滑鼠的長度範圍",
+      );
+    });
+
+    it("in range: no note", () => {
+      expect(scoresHiddenNoteOf(undefined)).toBeNull();
+      expect(
+        scoresHiddenNoteOf({ ...cov(null), lengthOutOfRange: false }),
+      ).toBeNull();
+    });
+  });
+
+  it("recommend and check_fit carry the research hint; the server instructions the full guidance", async () => {
+    expect(buildRecommendation(record.fit, {}, ORIGIN).researchHint).toBe(
+      RESEARCH_HINT,
+    );
+    expect(buildCheckFit(record.fit, "G703", ORIGIN)).toMatchObject({
+      researchHint: RESEARCH_HINT,
+    });
+    const reply = (await handleMessage(
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+      deps(),
+    )) as { result: { instructions: string } };
+    expect(reply.result.instructions).toContain(RESEARCH_GUIDANCE);
+    // Kept apart from the size judgement, sourced, never re-ranking.
+    for (const t of [RESEARCH_HINT, RESEARCH_GUIDANCE]) {
+      expect(t).toContain("來源");
+      expect(t).toContain("排序");
+      expect(t).toContain("預算");
+      expect(t).not.toMatch(/\d/);
+    }
   });
 
   it("card fields: bandKey, image, whyKeys and watchOutKeys, all without numbers", () => {
@@ -858,6 +985,10 @@ describe("tools", () => {
   // same words for everyone, nothing about the person), and `watchOutLevels`
   // is part of the 「理由」 privacy 三.9 already lists (a strong / mild word
   // per watch-out), so neither the consent list nor the privacy text changes.
+  // 2026-12-15: `researchHint` is constant copy; `typedNote` is null unless the
+  // person typed sizes in this very call, and then only repeats them (nothing
+  // read from the account). Whether privacy 三.9 should mention typed sizes
+  // is left to Kirby (build notes).
   it("tool output keys are the reviewed set (consent list and privacy 三.9 cover them)", async () => {
     const profile = (await callTool("get_hand_profile", {}, deps()))
       .structuredContent;
@@ -890,7 +1021,9 @@ describe("tools", () => {
         "items",
         "note",
         "reminder",
+        "researchHint",
         "scoresHiddenNote",
+        "typedNote",
       ].sort(),
     );
     expect(Object.keys(rec.items[0]!).sort()).toEqual(

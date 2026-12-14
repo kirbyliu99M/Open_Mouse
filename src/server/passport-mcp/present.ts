@@ -83,8 +83,38 @@ const EXCLUSION_ZH = {
   trackball_form_factor: "這是軌跡球，目前的尺寸模型不評估這類裝置。",
 } as const;
 
-export const SCORES_HIDDEN_NOTE =
-  "你的手長超出目錄裡滑鼠的長度範圍，這次只列出順序，不標分級。";
+/**
+ * The line shown instead of every band while the hand is outside the
+ * catalogue's length range: the results page's own `coverageNotice`, chosen
+ * the way `ResultsView` chooses it (`direction`, null meaning `partial`), so
+ * the connector is never more absolute than the site (demo prep 2026-12-15;
+ * the strings are the site's candidates). Null when bands are shown.
+ */
+export function scoresHiddenNoteOf(
+  coverage: FitCoverage | undefined,
+): string | null {
+  if (coverage?.lengthOutOfRange !== true) return null;
+  return HAND_COPY.coverageNotice[coverage.direction ?? "partial"];
+}
+
+/**
+ * The user's own assistant may look up what Palmate does not judge (demo prep
+ * 2026-12-15; candidate, 未拍板). `RESEARCH_GUIDANCE` goes into the server
+ * instructions of `initialize`; `RESEARCH_HINT` is the short form in
+ * `recommend` / `check_fit` answers. Plain zh-TW, no hype, no health claim.
+ * candidate, 未拍板 (2026-12-15)
+ */
+export const RESEARCH_GUIDANCE =
+  "使用者想知道尺寸以外的優缺點（感測器、重量、按鍵微動、電池、軟體、可信的評測）時，你可以上網查，但要和 Palmate 的尺寸判斷分開寫，並列出來源；不要因此改動 Palmate 的排序或分級。當成理性的購物參考：提到預算、考慮使用者已經有的滑鼠，不誇大。";
+export const RESEARCH_HINT =
+  "尺寸以外的優缺點（感測器、重量、微動、電池、軟體、評測）可以上網查，和這裡的尺寸判斷分開寫並附來源；不改變這裡的排序與分級。記得考慮預算和已有的滑鼠。";
+
+/**
+ * `check_fit`'s 「更合手的選擇」 for a fair / poor mouse: at most this many
+ * other cards, `very_good` first; with no `very_good` in the ranking, the
+ * best `good` ones instead. Cut value: candidate, 未拍板 (2026-12-15).
+ */
+export const ALTERNATIVES_MAX = 2;
 
 export interface ScanFacts {
   scannedAt: Date;
@@ -292,7 +322,6 @@ export function buildRecommendation(
   assetOrigin: string = SITE_URL,
 ) {
   const origins: Origins = { site: siteOrigin, asset: assetOrigin };
-  const scoresHidden = fit.coverage?.lengthOutOfRange === true;
   const limit = Math.min(
     RECOMMEND_MAX_LIMIT,
     Math.max(1, opts.limit ?? RECOMMEND_DEFAULT_LIMIT),
@@ -308,10 +337,11 @@ export function buildRecommendation(
     handTypeNote: handType ? HAND_TYPE_NOTE : null,
     gripUsed: GRIP_ZH[fit.gripStyle.used],
     items,
-    scoresHiddenNote: scoresHidden ? SCORES_HIDDEN_NOTE : null,
+    scoresHiddenNote: scoresHiddenNoteOf(fit.coverage),
     reminder:
       "這是依手型的估算，不是購買建議；如果你現在的滑鼠用得順手，不一定要換。",
     note: BAND_COPY.provisional,
+    researchHint: RESEARCH_HINT,
   };
 }
 
@@ -565,10 +595,21 @@ export function buildCheckFit(
   });
   const band = scoresHidden ? null : bandOf(entry.total);
   const weak = band === "fair" || band === "poor";
-  const alternatives = weak
-    ? fit.results
-        .filter((e) => e !== entry && bandOf(e.total) === "very_good")
-        .slice(0, 2)
+  // Other cards (one per shell: `results` is grouped), best first. Very good
+  // ones when there are any, else good ones (2026-12-15, candidate).
+  const others = (b: FitBand) =>
+    fit.results.filter((e) => e !== entry && bandOf(e.total) === b);
+  const veryGood = weak ? others("very_good") : [];
+  const altBand: FitBand | null = !weak
+    ? null
+    : veryGood.length > 0
+      ? "very_good"
+      : others("good").length > 0
+        ? "good"
+        : null;
+  const alternatives = altBand
+    ? others(altBand)
+        .slice(0, ALTERNATIVES_MAX)
         .map((e) => displayName(e.mouse.brand, e.mouse.model))
     : [];
   return {
@@ -587,9 +628,14 @@ export function buildCheckFit(
     watchOutKeys: shown.watchOutKeys,
     watchOutLevels: shown.watchOutLevels,
     alternatives,
-    scoresHiddenNote: scoresHidden ? SCORES_HIDDEN_NOTE : null,
+    // The band word the alternatives share (「非常適合你」 or the good one),
+    // so neither the card nor the assistant promises more than they are.
+    // candidate, 未拍板 (2026-12-15)
+    alternativesBand: altBand ? BAND_COPY.bands[altBand].label : null,
+    scoresHiddenNote: scoresHiddenNoteOf(fit.coverage),
     page: shown.page,
     image: shown.image,
     note: BAND_COPY.provisional,
+    researchHint: RESEARCH_HINT,
   };
 }

@@ -39,12 +39,16 @@
  *   (`maxHeight` or a fixed `height`, from the `ui/initialize` result and
  *   `host-context-changed`) caps the body, which then scrolls instead of being
  *   cut; under 480 px the photo is dropped. The reported size never exceeds it.
+ * - Typed sizes (v6; candidate, 未拍板 (2026-12-15)): when `recommend` or
+ *   `check_fit` scored sizes the person typed, its `typedNote` (the results
+ *   page's manual-entry sentence plus "not a scan, not stored") is drawn as a
+ *   small line above the mice, so the card never reads as a scan result.
  *
  * Bump the version in `PASSPORT_CARD_URI` whenever the HTML changes: hosts may
  * cache a UI resource.
  */
 
-export const PASSPORT_CARD_URI = "ui://passport/card-v5.html";
+export const PASSPORT_CARD_URI = "ui://passport/card-v6.html";
 export const PASSPORT_CARD_MIME = "text/html;profile=mcp-app";
 /** MCP Apps spec version the card speaks in `ui/initialize`. */
 export const CARD_PROTOCOL_VERSION = "2026-01-26";
@@ -167,7 +171,7 @@ function line(parent,m){var a=el("article","m c",null,parent),top=el("div","top"
 if(!link(top,nm(m.name),m.page,"lk",a))el("h3",null,nm(m.name),top);pill(top,m.bandKey,m.band)}
 function rec(sc){kind.textContent=T.kRec;
 var ht=str(sc.handType),sub=ht?[sc.handTypeKicker,sc.handType].filter(str).join("："):nm(sc.gripUsed);
-if(sub)el("p",null,sub,app);if(ht&&str(sc.handTypeNote))el("p","sm",sc.handTypeNote,app);
+if(sub)el("p",null,sub,app);if(ht&&str(sc.handTypeNote))el("p","sm",sc.handTypeNote,app);foot(sc.typedNote);
 if(str(sc.scoresHiddenNote))el("p",null,sc.scoresHiddenNote,app);
 var items=sc.items.filter(o);if(items.length)mouse(app,items[0],false);
 items.slice(1).forEach(function(m){line(app,m)});
@@ -176,7 +180,7 @@ function chk(sc){kind.textContent=T.kChk;
 if(!sc.found){el("h2",null,T.notFound,app);if(str(sc.message))el("p",null,sc.message,app);
 var d=arr(sc.didYouMean);if(d.length)el("p",null,T.didYou+d.join("、"),app);return}
 if(sc.status==="excluded"){var a=el("article","m",null,app),t=el("div","top",null,a);
-el("h3",null,nm(sc.name),t);pill(t,"",T.excluded);if(str(sc.reason))el("p",null,sc.reason,a);return}
+el("h3",null,nm(sc.name),t);pill(t,"",T.excluded);if(str(sc.reason))el("p",null,sc.reason,a);return}foot(sc.typedNote);
 if(str(sc.scoresHiddenNote))el("p",null,sc.scoresHiddenNote,app);mouse(app,sc,true);
 if(str(sc.sameShellAs))el("p",null,T.sameAs+sc.sameShellAs,app);
 var al=arr(sc.alternatives);if(al.length)el("p",null,T.alt+al.join("、"),app);foot(sc.note)}

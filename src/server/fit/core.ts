@@ -5,7 +5,7 @@ import type {
   CalibrationMethod,
   HandMeasurements,
 } from "../../lib/contracts/measurement";
-import type { ScanRepo } from "../scans/repo";
+import type { OwnedScan, ScanRepo } from "../scans/repo";
 import type { FitRepo } from "./repo";
 import {
   surveyReferencesFor,
@@ -101,6 +101,28 @@ export async function loadOwnedFit(
     return { status: "not_found" };
   }
 
+  return {
+    status: "ok",
+    ...(await scoreOwnedHand(scanId, owned, owner, prefs, deps)),
+  };
+}
+
+/**
+ * The scoring half of `loadOwnedFit`, for a hand whose ownership is already
+ * settled: the listed catalogue, the automatic survey calibration, the engine
+ * scale, the engine, shell grouping, filter facts, photos, the fingerprint and
+ * the schema check. Also used by the hand-passport connector for hand sizes
+ * the person typed in their own assistant (`passport-mcp/typed.ts`, demo prep
+ * 2026-12-15, candidate, 未拍板): that `owned` is built in memory as a
+ * `manual-entry` hand and nothing is stored. Throws like `loadOwnedFit`.
+ */
+export async function scoreOwnedHand(
+  scanId: string,
+  owned: OwnedScan,
+  owner: Pick<FitOwner, "userId">,
+  prefs: FitPreferences,
+  deps: Pick<FitCoreDeps, "fitRepo" | "surveyReferences">,
+): Promise<Omit<Extract<LoadOwnedFitResult, { status: "ok" }>, "status">> {
   // Unlisted rows (CAT-1) leave here, before scoring and before the priors.
   const catalogue = listedOnly(await deps.fitRepo.loadCatalogue());
   // Automatic calibration (candidate, Kirby 2026-10-20): under the v3 engine a
@@ -164,7 +186,6 @@ export async function loadOwnedFit(
   }
 
   return {
-    status: "ok",
     fit: validated.data,
     measurements: engineScaleMeasurements(
       owned.measurements,

@@ -232,8 +232,8 @@ describe("card HTML", () => {
     expect(PASSPORT_CARD_URI).toMatch(/^ui:\/\/passport\/card-v\d+\.html$/);
   });
 
-  it("is version 5 (caveat rows and hand-type wording, 2026-12-14)", () => {
-    expect(PASSPORT_CARD_URI).toBe("ui://passport/card-v5.html");
+  it("is version 6 (typed-size line, 2026-12-15)", () => {
+    expect(PASSPORT_CARD_URI).toBe("ui://passport/card-v6.html");
   });
 
   it("tags watch-outs with the site's own caveat labels", () => {
@@ -793,6 +793,51 @@ describe("card hand-type subline (Kirby item 4, 2026-12-14)", () => {
     const [sub] = c.app.children;
     expect(sub!.textContent).toBe("抓握");
     expect(c.app.textContent).not.toContain(HAND_TYPE_NOTE);
+  });
+});
+
+describe("card typed-size line (demo prep 2026-12-15)", () => {
+  const NOTE =
+    "依你輸入的手長 18.5 公分、手寬 8.2 公分估算；掌長為估計值。這次不是用掃描結果，輸入的數字也不會存檔。";
+
+  it("recommend: the typed note is drawn as a small line above the mice", async () => {
+    const c = mountCard();
+    await c.initialize();
+    const sc = {
+      ...buildRecommendation(fit, {}, ISSUER, ISSUER),
+      typedNote: NOTE,
+    };
+    await c.toolResult(asToolResult(sc));
+    const line = c.app.children.find((e) => e.textContent === NOTE);
+    expect(line?.className).toBe("sm");
+    const first = c.app.children.findIndex((e) => e.className === "m");
+    expect(c.app.children.indexOf(line!)).toBeLessThan(first);
+  });
+
+  it("check_fit: the typed note is drawn before the mouse", async () => {
+    const c = mountCard();
+    await c.initialize();
+    const sc = {
+      ...buildCheckFit(fit, "DeathAdder V3 Pro", ISSUER, ISSUER),
+      typedNote: NOTE,
+    };
+    await c.toolResult(asToolResult(sc));
+    const idx = c.app.children.findIndex((e) => e.textContent === NOTE);
+    expect(idx).toBeGreaterThanOrEqual(0);
+    expect(idx).toBeLessThan(
+      c.app.children.findIndex((e) => e.className === "m"),
+    );
+  });
+
+  it("no typed note (a scan): nothing extra, and no scan claim added", async () => {
+    const c = mountCard();
+    await c.initialize();
+    const sc = {
+      ...buildRecommendation(fit, {}, ISSUER, ISSUER),
+      typedNote: null,
+    };
+    await c.toolResult(asToolResult(sc));
+    expect(c.app.textContent).not.toContain("輸入");
   });
 });
 

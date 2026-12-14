@@ -19,7 +19,10 @@
  */
 import { z } from "zod";
 import { GRIP_STYLES, type FitResponse } from "../../lib/contracts/fit";
-import type { HandMeasurements } from "../../lib/contracts/measurement";
+import {
+  MANUAL_ENTRY,
+  type HandMeasurements,
+} from "../../lib/contracts/measurement";
 import { SITE_URL } from "../../lib/site";
 import {
   PASSPORT_CARD_MIME,
@@ -28,11 +31,13 @@ import {
 } from "./card/card-html";
 import {
   RECOMMEND_MAX_LIMIT,
+  RESEARCH_GUIDANCE,
   buildCheckFit,
   buildHandProfile,
   buildRecommendation,
   type ScanFacts,
 } from "./present";
+import { parseTypedHand, typedNoteOf, type TypedHand } from "./typed";
 
 export const SUPPORTED_PROTOCOL_VERSIONS = [
   "2025-11-25",
@@ -52,16 +57,27 @@ const INSTRUCTIONS = [
   "回覆一律用繁體中文（台灣）。結果是依手型的估算，不是購買建議；使用者現在的滑鼠若已合手，請直接說不必換。",
   "不要自行推算或補上滑鼠尺寸、分數；只轉述工具給的分級與理由。",
   "還沒有掃描時，用 start_scan 給使用者掃描連結，並提醒先在手機上用同一個 Google 帳號登入 Palmate 再掃描，否則讀不到結果。",
+  // Demo prep: typed sizes, and the user's
+  // own AI researching non-size merits (see `RESEARCH_GUIDANCE`).
+  // candidate, 未拍板 (2026-12-15)
+  "使用者沒有掃描、但自己用尺量過手長與掌寬時，可以把數字（mm）和握法傳給 recommend 或 check_fit；只用在這一次，不會存檔。回覆時說明是依輸入的尺寸估算，不是掃描。",
+  RESEARCH_GUIDANCE,
 ].join("\n");
 
 export interface HandRecord {
   fit: FitResponse;
   measurements: HandMeasurements;
-  scan: ScanFacts;
+  /** null: scored from sizes typed for this call (`typed`), not a scan. */
+  scan: ScanFacts | null;
 }
 
 export interface LoadHandOptions {
   gripStyle?: (typeof GRIP_STYLES)[number];
+  /**
+   * Sizes the person typed for this one call (demo prep 2026-12-15,
+   * candidate): score these instead of the stored scan, store nothing.
+   */
+  typed?: TypedHand;
 }
 
 export interface PassportDeps {
@@ -123,6 +139,35 @@ const recommendGripJson = {
   description: `${gripJson.description}換握法，適合的滑鼠型也可能跟著變。`,
 } as const;
 
+/**
+ * Typed hand sizes (demo prep 2026-12-15; every description is candidate,
+ * 未拍板). The limits are the site's manual-entry limits (`MANUAL_ENTRY`);
+ * `parseTypedHand` checks them again, with the width / length band.
+ */
+// candidate, 未拍板 (2026-12-15): every description and limit below.
+const typedJson = {
+  handLengthMm: {
+    type: "number",
+    minimum: MANUAL_ENTRY.handLengthRangeMm.min,
+    maximum: MANUAL_ENTRY.handLengthRangeMm.max,
+    description:
+      "選填：使用者自己用尺量的手長（mm，手腕橫紋到中指指尖）。和 palmWidthMm、grip 一起給時，改用這組數字估算，不用掃描結果；不會存檔。",
+  },
+  palmWidthMm: {
+    type: "number",
+    minimum: MANUAL_ENTRY.handWidthRangeMm.min,
+    maximum: MANUAL_ENTRY.handWidthRangeMm.max,
+    description:
+      "選填：使用者自己量的掌寬（mm，四指根部關節處，手掌最寬的地方）。要和 handLengthMm 一起給。",
+  },
+  hand: {
+    type: "string",
+    enum: ["left", "right"],
+    description:
+      "選填，只在給了手長與掌寬時使用：left 左手、right 右手，不填當右手。",
+  },
+} as const;
+
 export const TOOLS = [
   {
     name: "get_hand_profile",
@@ -143,12 +188,14 @@ export const TOOLS = [
     name: "recommend",
     title: "推薦合手的滑鼠",
     description:
-      // 2026-12-14, candidate (未拍板).
-      "依使用者的手型列出最合手的滑鼠：名稱、分級、合手理由、要注意的地方（含小提醒）、同款殼的其他版本。換握法，適合的滑鼠型也可能跟著變。不回傳滑鼠尺寸或分數。",
+      // 2026-12-14, candidate (未拍板); typed-size sentence:
+      // candidate, 未拍板 (2026-12-15).
+      "依使用者的手型列出最合手的滑鼠：名稱、分級、合手理由、要注意的地方（含小提醒）、同款殼的其他版本。換握法，適合的滑鼠型也可能跟著變。沒有掃描時，也可以用使用者自己量的手長、掌寬和握法估算。不回傳滑鼠尺寸或分數。",
     inputSchema: {
       type: "object",
       properties: {
         grip: recommendGripJson,
+        ...typedJson,
         limit: {
           type: "integer",
           minimum: 1,
@@ -175,8 +222,9 @@ export const TOOLS = [
     name: "check_fit",
     title: "檢查一支滑鼠合不合手",
     description:
-      // 2026-12-14, candidate (未拍板).
-      "檢查使用者點名的一支滑鼠（例如正在考慮的、或現在用的）合不合手：分級、理由與要注意的地方（含小提醒）；不太適合時給替代款；找不到時列出相近名稱。",
+      // 2026-12-14, candidate (未拍板); typed-size sentence:
+      // candidate, 未拍板 (2026-12-15).
+      "檢查使用者點名的一支滑鼠（例如正在考慮的、或現在用的）合不合手：分級、理由與要注意的地方（含小提醒）；不太適合時給替代款；找不到時列出相近名稱。沒有掃描時，也可以用使用者自己量的手長、掌寬和握法估算。",
     inputSchema: {
       type: "object",
       properties: {
@@ -187,6 +235,7 @@ export const TOOLS = [
           description: "滑鼠名稱，例如「Logitech G703」或「DeathAdder V3」。",
         },
         grip: gripJson,
+        ...typedJson,
       },
       required: ["mouse"],
       additionalProperties: false,
@@ -242,15 +291,23 @@ export const TOOLS = [
   },
 ] as const;
 
+/** Typed sizes: range checks are `parseTypedHand`'s, for a clearer message. */
+const typedArgs = {
+  handLengthMm: z.number().finite().optional(),
+  palmWidthMm: z.number().finite().optional(),
+  hand: z.enum(["left", "right"]).optional(),
+};
 const recommendArgs = z.strictObject({
   grip: z.enum(GRIP_STYLES).optional(),
   limit: z.number().int().min(1).max(RECOMMEND_MAX_LIMIT).optional(),
   connectivity: z.enum(["wired", "wireless"]).optional(),
   shape: z.enum(["symmetrical", "ergonomic"]).optional(),
+  ...typedArgs,
 });
 const checkFitArgs = z.strictObject({
   mouse: z.string().trim().min(2).max(120),
   grip: z.enum(GRIP_STYLES).optional(),
+  ...typedArgs,
 });
 const outcomeArgs = z.strictObject({
   mouse: z.string().trim().min(2).max(120),
@@ -321,6 +378,29 @@ function ok(body: Record<string, unknown>): ToolResult {
   };
 }
 
+/**
+ * The loader's options for `recommend` / `check_fit`: the grip, and the typed
+ * sizes when the call gave them. A string is a tool error to send back.
+ */
+function handOptions(args: {
+  grip?: (typeof GRIP_STYLES)[number];
+  handLengthMm?: number;
+  palmWidthMm?: number;
+  hand?: "left" | "right";
+}): LoadHandOptions | string {
+  const typed = parseTypedHand(args);
+  if (typed.status === "error") return typed.message;
+  return {
+    ...(args.grip ? { gripStyle: args.grip } : {}),
+    ...(typed.status === "ok" ? { typed: typed.typed } : {}),
+  };
+}
+
+/** `typedNote` for a tool answer: the typed-size line, or null for a scan. */
+function typedNoteFor(opts: LoadHandOptions): string | null {
+  return opts.typed ? typedNoteOf(opts.typed) : null;
+}
+
 function toolError(message: string): ToolResult {
   return {
     content: [{ type: "text", text: message }],
@@ -341,7 +421,7 @@ export async function callTool(
       if (!noArgs.safeParse(args).success)
         return toolError("這個工具不需要參數。");
       const hand = await deps.loadHand({});
-      if (!hand) return ok(noProfile(deps));
+      if (!hand?.scan) return ok(noProfile(deps));
       return ok(
         buildHandProfile(
           hand.fit,
@@ -356,32 +436,43 @@ export async function callTool(
       const parsed = recommendArgs.safeParse(args);
       if (!parsed.success)
         return toolError(
-          "參數不正確：grip、limit（1–5）、connectivity、shape。",
+          // candidate, 未拍板 (2026-12-15): typed fields added.
+          "參數不正確：grip、limit（1–5）、connectivity、shape、handLengthMm、palmWidthMm、hand。",
         );
-      const hand = await deps.loadHand({ gripStyle: parsed.data.grip });
+      const opts = handOptions(parsed.data);
+      if (typeof opts === "string") return toolError(opts);
+      const hand = await deps.loadHand(opts);
       if (!hand) return ok(noProfile(deps));
-      return ok(
-        buildRecommendation(
+      return ok({
+        ...buildRecommendation(
           hand.fit,
           parsed.data,
           deps.siteOrigin,
           assetOriginOf(deps),
         ),
-      );
+        typedNote: typedNoteFor(opts),
+      });
     }
     case "check_fit": {
       const parsed = checkFitArgs.safeParse(args);
-      if (!parsed.success) return toolError("請給一個滑鼠名稱（2–120 字）。");
-      const hand = await deps.loadHand({ gripStyle: parsed.data.grip });
+      if (!parsed.success)
+        return toolError(
+          // candidate, 未拍板 (2026-12-15)
+          "請給一個滑鼠名稱（2–120 字）；選填 grip、handLengthMm、palmWidthMm、hand。",
+        );
+      const opts = handOptions(parsed.data);
+      if (typeof opts === "string") return toolError(opts);
+      const hand = await deps.loadHand(opts);
       if (!hand) return ok(noProfile(deps));
-      return ok(
-        buildCheckFit(
+      return ok({
+        ...buildCheckFit(
           hand.fit,
           parsed.data.mouse,
           deps.siteOrigin,
           assetOriginOf(deps),
         ),
-      );
+        typedNote: typedNoteFor(opts),
+      });
     }
     case "report_outcome": {
       const parsed = outcomeArgs.safeParse(args);
