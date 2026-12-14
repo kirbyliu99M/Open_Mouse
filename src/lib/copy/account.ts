@@ -290,9 +290,11 @@ export const zhTW: AccountCopy = {
   assistantConnectedOn: (date) => `${date} 連接`,
   assistantActiveUntil: (date) => `有效到 ${date}`,
   // candidate, 未拍板 (2026-12-15): read-only connections (no passport:report).
+  // The note points at this page's 中斷連接: a disconnect inside the assistant
+  // never reaches Palmate (no revocation endpoint), so the old row would stay.
   assistantReadOnly: "只能讀取",
   assistantsReadOnlyNote:
-    "標著「只能讀取」的連接不能存使用回報。要存的話，在 AI 助理裡中斷 Palmate 的連接，再重新連接一次。",
+    "標著「只能讀取」的連接不能存使用回報。要存的話，先在這裡按那一列的「中斷連接」，再到 AI 助理重新連接一次。",
   disconnect: "中斷連接",
   disconnecting: "中斷中…",
   disconnectAll: "全部中斷連接",
@@ -452,7 +454,7 @@ export const en: AccountCopy = {
   // candidate, 未拍板 (2026-12-15): read-only connections (no passport:report).
   assistantReadOnly: "Read only",
   assistantsReadOnlyNote:
-    "Connections marked Read only can't save mouse reports. To save them, disconnect Palmate in the assistant and connect it again.",
+    "Connections marked Read only can't save mouse reports. To save them, press Disconnect on that row here, then connect Palmate again in the assistant.",
   disconnect: "Disconnect",
   disconnecting: "Disconnecting…",
   disconnectAll: "Disconnect all",

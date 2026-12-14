@@ -1105,6 +1105,9 @@ describe("tools", () => {
         outcome: "留著",
       });
       expect(r.structuredContent.message).toContain("沒有存下來");
+      // Disconnecting on 我的檔案 is what removes the old grant (there is no
+      // revocation endpoint), so the advice names that page.
+      expect(r.structuredContent.message).toContain("我的檔案");
       expect(r.structuredContent.message).toContain("中斷");
       expect(r.structuredContent.message).toContain("重新連接");
       expect(r.structuredContent.message).not.toContain("舊的連接方式");
@@ -1169,7 +1172,7 @@ describe("tools", () => {
 
     it("says why the feel did not count when it did not", async () => {
       for (const [calibration, words] of [
-        ["needs_survey", "問卷"],
+        ["needs_survey", "要先在結果頁填問卷"],
         ["partial_feel", "三項"],
         ["no_comfort", "舒適度"],
         ["too_many", "上限"],
@@ -1186,6 +1189,12 @@ describe("tools", () => {
         );
         expect(r.structuredContent.stored).toBe(true);
         expect(r.structuredContent.calibrationNote).toContain(words);
+        // Nothing is written in these cases, comfort included.
+        if (calibration !== "no_comfort") {
+          expect(r.structuredContent.calibrationNote).toContain(
+            "舒適度和長寬高的感覺",
+          );
+        }
       }
     });
 

@@ -426,12 +426,17 @@ const CALIBRATION_NOTE: Record<CalibrationStatus, string | null> = {
   saved_untuned: `舒適度和長寬高的感覺也存進了你的問卷回答；${UNTUNED}`,
   replaced: `舒適度和長寬高的感覺已取代你之前對這支滑鼠的問卷回答（滿意度和長寬高），${TUNED}`,
   replaced_untuned: `舒適度和長寬高的感覺已取代你之前對這支滑鼠的問卷回答（滿意度和長寬高）；${UNTUNED}`,
-  needs_survey: "長寬高的感覺沒有存進問卷，因為你還沒在結果頁填過問卷。",
-  partial_feel: "長寬高的感覺沒有存進問卷，因為長度、寬度、高度三項都要回答。",
+  // Fixer 2026-12-15 (review): the skip notes name comfort too (nothing is
+  // written in these cases), and needs_survey gives the next step, not a
+  // cause (no_contribution also covers a withdrawn questionnaire).
+  // candidate, 未拍板 (2026-12-15).
+  needs_survey: "舒適度和長寬高的感覺沒有存進問卷，要先在結果頁填問卷。",
+  partial_feel:
+    "舒適度和長寬高的感覺沒有存進問卷，因為長度、寬度、高度三項都要回答。",
   no_comfort: "長寬高的感覺沒有存進問卷，因為還少了舒適度。",
-  too_many: "長寬高的感覺沒有存進問卷，因為問卷裡的滑鼠已達上限。",
+  too_many: "舒適度和長寬高的感覺沒有存進問卷，因為問卷裡的滑鼠已達上限。",
   failed:
-    "長寬高的感覺這次沒有存進問卷。可以稍後再回報一次，或到「我的檔案」的問卷區直接修改。",
+    "舒適度和長寬高的感覺這次沒有存進問卷。可以稍後再回報一次，或到「我的檔案」的問卷區直接修改。",
   not_held: null,
   no_feel: null,
 };
@@ -441,10 +446,12 @@ const OUTCOME_SAVED =
   "已存到你的 Palmate 帳號，可以在「我的檔案」頁查看或刪除。";
 const OUTCOME_UNAVAILABLE = "目前還不能存檔，這筆回報沒有存下來，請稍後再試。";
 // A connection made without passport:report (before 2026-12-15, or a client
-// that asked for read only): reconnecting asks for it. candidate, 未拍板
-// (2026-12-15).
+// that asked for read only): reconnecting asks for it. Fixer 2026-12-15
+// (review): disconnecting inside the assistant never reaches Palmate (no
+// revocation endpoint), so the old grant stays listed; disconnecting on
+// 我的檔案 removes it. candidate, 未拍板 (2026-12-15).
 const OUTCOME_NO_SCOPE =
-  "這個連接沒有允許存回報，這筆回報沒有存下來。請在 AI 助理裡中斷 Palmate 的連接，再重新連接一次，就能存回報。";
+  "這個連接沒有允許存回報，這筆回報沒有存下來。請到 Palmate「我的檔案」中斷這個連接，再回到 AI 助理重新連接一次，就能存回報。";
 // The legacy signed-link route can never save, so "try later" would mislead.
 // candidate, 未拍板 (2026-12-15).
 const OUTCOME_LEGACY =

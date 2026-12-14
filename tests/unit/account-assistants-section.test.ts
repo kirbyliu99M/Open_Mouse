@@ -137,6 +137,11 @@ describe("AssistantsSection", () => {
       `aria-label="${zhTW.disconnectLabel("Claude", oldMeta)}"`,
     );
     expect(readOnly).toContain(zhTW.assistantsReadOnlyNote);
+    // With an old and a new row side by side, the note points at this page's
+    // 中斷連接 for the old row: a disconnect inside the assistant never reaches
+    // Palmate, so the old row would otherwise stay listed.
+    expect(zhTW.assistantsReadOnlyNote).toContain(`「${zhTW.disconnect}」`);
+    expect(readOnly).toContain('value="famOld"');
     // Only the old row is marked.
     expect(readOnly.split(zhTW.assistantReadOnly).length - 1).toBe(
       // the row's meta, its aria-label, and the note quotes the word once

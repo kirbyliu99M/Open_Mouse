@@ -142,7 +142,8 @@ export const zhTW: ManualEntryCopy = {
 export const en: ManualEntryCopy = {
   handleLabel: "Enter your hand size",
   title: "Enter your hand size",
-  intro: "No scan needed: enter your hand length and width.",
+  // palm width (Kirby decision 5): candidate, 未拍板 (2026-12-15).
+  intro: "No scan needed: enter your hand length and palm width.",
   handLegend: "Which hand do you use on the mouse?",
   required: "Required",
   handHelp: "Measure the hand you hold the mouse with.",

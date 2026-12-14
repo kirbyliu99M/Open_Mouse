@@ -442,7 +442,7 @@ test.describe("typed hand length and width", () => {
     ).toBeVisible();
     await handle(page).click();
     await expect(sheet(page)).toHaveAccessibleDescription(
-      "No scan needed: enter your hand length and width.",
+      "No scan needed: enter your hand length and palm width.",
     );
   });
 
