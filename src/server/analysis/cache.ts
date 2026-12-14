@@ -1,7 +1,6 @@
 /**
  * Analysis cache — scoped to a scan, then keyed by the exact input the model
- * would be shown and the model's name, so repeat requests for that scan do
- * not re-prompt Gemini and a model switch does not serve the old model's prose.
+ * would be shown, so repeat requests for that scan do not re-prompt Gemini.
  * Cache rows are deleted with their scan; results are never reused across
  * scans. `./drizzle-cache` has the DB-backed implementation (`analysis_cache`
  * table); this defines the interface and an in-memory implementation for
@@ -52,7 +51,6 @@ import type { AnalysisOutput } from "./schema";
  *   caveat order or any other value `buildAnalysisInput` in `./input` puts
  *   in the prompt data). `computeCacheKey` hashes the exact prompt text, so
  *   new data is already a cache miss.
- * - A model switch needs no bump either: the model name is part of the key.
  *
  * Bump history (kept as a record; the rule above applies from 2026-12-15):
  *
@@ -130,14 +128,8 @@ export function canonicalize(value: unknown): unknown {
 }
 
 /**
- * `cacheKey = sha256(promptVersion + model name + score mode + the exact
- * first prompt the model is sent)`.
- *
- * `modelName` is the analysis model that would write the answer
- * (`GEMINI_ANALYSIS_MODEL` or its default, `resolveAnalysisModelName` in
- * `./model-config`). With it in the key, prose written by one model is not
- * served after a switch to another (2026-12-14, candidate, 未拍板
- * (2026-12-15)); it is required so no caller can leave it out.
+ * `cacheKey = sha256(promptVersion + score mode + the exact first prompt the
+ * model is sent)`.
  *
  * The prompt text *is* what the model sees, so keying on it is exact in
  * both directions: anything that changes what the model is shown or told
@@ -153,8 +145,7 @@ export function computeCacheKey(
   fit: FitResponse,
   measurements: HandMeasurements,
   locale: Locale,
-  calibrationMethod: CalibrationMethod | null | undefined,
-  modelName: string,
+  calibrationMethod?: CalibrationMethod | null,
 ): string {
   // Canonical key order first, so two inputs with equal values but different
   // object literal order (never produced by the engine, but cheap to rule
@@ -166,7 +157,6 @@ export function computeCacheKey(
   return createHash("sha256")
     .update(
       `${ANALYSIS_PROMPT_VERSION}
-model:${modelName}
 ${input.scoreMode ?? "scored"}
 ${prompt}`,
     )

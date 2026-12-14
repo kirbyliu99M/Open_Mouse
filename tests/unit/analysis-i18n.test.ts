@@ -30,8 +30,6 @@ import {
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
 
 const lowFit = () => makeFit({ results: [makeEntry({ confidence: 0.2 })] });
-/** A fixed model name, so the pinned key below does not move with the site default. */
-const MODEL = "gemini-4-hydrogen";
 const inputFor = (locale: "en" | "zh-TW", fit = makeFit()) =>
   buildAnalysisInput(fit, makeMeasurements(), locale);
 
@@ -216,8 +214,8 @@ describe("cache keys", () => {
   it("zh-TW and en differ for the same scan input", () => {
     const fit = makeFit();
     const m = makeMeasurements();
-    expect(computeCacheKey(fit, m, "zh-TW", undefined, MODEL)).not.toBe(
-      computeCacheKey(fit, m, "en", undefined, MODEL),
+    expect(computeCacheKey(fit, m, "zh-TW")).not.toBe(
+      computeCacheKey(fit, m, "en"),
     );
   });
   it("the en key of a scored input is pinned (prompt version 13, score mode scored)", () => {
@@ -229,11 +227,9 @@ describe("cache keys", () => {
     // Version 11 (caveats, 2026-12-14) moved it again, and version 12
     // (caveat review: shown caveats only, caveatOrder in the prompt) once more.
     // Version 13, near reason (2026-12-14): only the version moved this key.
-    // Model name in the key (2026-12-14): the "model:gemini-4-hydrogen" line
-    // moved it once more; the version stays 13.
-    expect(
-      computeCacheKey(makeFit(), makeMeasurements(), "en", undefined, MODEL),
-    ).toBe("47bbad0418bd5265ce99e0db0b820128901f0e0aeeeaef759d4e231cf6d76973");
+    expect(computeCacheKey(makeFit(), makeMeasurements(), "en")).toBe(
+      "b4d3147fa85111f4ab43bd7407e997b7e21d545b57ba2f1c4d379d2b5fcd2e1b",
+    );
   });
 });
 

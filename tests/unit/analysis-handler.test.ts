@@ -9,12 +9,8 @@ import {
   InMemoryAnalysisCache,
   computeCacheKey,
 } from "../../src/server/analysis/cache";
-import { DEFAULT_GEMINI_ANALYSIS_MODEL } from "../../src/server/analysis/model-config";
 import { FakeTextModel } from "../../src/server/analysis/client";
 import { makeFit, makeMeasurements } from "./analysis-fixtures";
-
-/** `FakeTextModel`'s default `modelName`; the handler keys the cache by the client's model. */
-const FAKE_MODEL = "fake-text-model";
 
 const CLEAN_ANSWER = JSON.stringify({
   headline: "A strong match for your hand.",
@@ -142,13 +138,7 @@ describe("handleAnalysisRequest", () => {
     expect(first.body).toMatchObject({ cached: false, source: "fallback" });
     expect(client.calls).toHaveLength(2); // one attempt + one retry
 
-    const key = computeCacheKey(
-      request.fit,
-      request.measurements,
-      "en",
-      undefined,
-      FAKE_MODEL,
-    );
+    const key = computeCacheKey(request.fit, request.measurements, "en");
     expect(await cache.get(request.scanId, key)).toBeNull();
 
     // Nothing was cached, so the second request calls the model again.
@@ -174,13 +164,7 @@ describe("handleAnalysisRequest", () => {
     });
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ cached: false, source: "fallback" });
-    const key = computeCacheKey(
-      request.fit,
-      request.measurements,
-      "en",
-      undefined,
-      DEFAULT_GEMINI_ANALYSIS_MODEL,
-    );
+    const key = computeCacheKey(request.fit, request.measurements, "en");
     expect(await cache.get(request.scanId, key)).toBeNull();
   });
 
@@ -204,88 +188,8 @@ describe("handleAnalysisRequest", () => {
         globalLimiter: alwaysAllow(),
       },
     );
-    const key = computeCacheKey(fit, measurements, "en", undefined, FAKE_MODEL);
+    const key = computeCacheKey(fit, measurements, "en");
     expect(await cache.get("scan-a", key)).not.toBeNull();
-  });
-
-  it("after a model switch, does not serve the old model's cached answer", async () => {
-    const cache = new InMemoryAnalysisCache();
-    const request = {
-      scanId: "scan-a",
-      fit: makeFit(),
-      measurements: makeMeasurements(),
-      rateLimitKey: "user-1",
-      locale: "en" as const,
-    };
-    const limits = { limiter: alwaysAllow(), globalLimiter: alwaysAllow() };
-    const oldModel = new FakeTextModel({
-      modelName: "gemini-3.8-flash",
-      answer: () => CLEAN_ANSWER,
-    });
-    await handleAnalysisRequest(request, {
-      client: oldModel,
-      cache,
-      ...limits,
-    });
-
-    const newModel = new FakeTextModel({
-      modelName: "gemini-4-hydrogen",
-      answer: () => CLEAN_ANSWER,
-    });
-    const fresh = await handleAnalysisRequest(request, {
-      client: newModel,
-      cache,
-      ...limits,
-    });
-    expect(fresh.body).toMatchObject({ cached: false, source: "model" });
-    expect(newModel.calls).toHaveLength(1);
-
-    const again = await handleAnalysisRequest(request, {
-      client: newModel,
-      cache,
-      ...limits,
-    });
-    expect(again.body).toMatchObject({ cached: true, source: "model" });
-    expect(newModel.calls).toHaveLength(1);
-  });
-
-  it("with no key set, still reads answers the configured model wrote (configuredModelName)", async () => {
-    const cache = new InMemoryAnalysisCache();
-    const request = {
-      scanId: "scan-a",
-      fit: makeFit(),
-      measurements: makeMeasurements(),
-      rateLimitKey: "user-1",
-      locale: "en" as const,
-    };
-    const limits = { limiter: alwaysAllow(), globalLimiter: alwaysAllow() };
-    await handleAnalysisRequest(request, {
-      client: new FakeTextModel({
-        modelName: "gemini-x",
-        answer: () => CLEAN_ANSWER,
-      }),
-      cache,
-      ...limits,
-    });
-
-    const sameModel = await handleAnalysisRequest(request, {
-      client: null,
-      configuredModelName: "gemini-x",
-      cache,
-      ...limits,
-    });
-    expect(sameModel.body).toMatchObject({ cached: true, source: "model" });
-
-    const otherModel = await handleAnalysisRequest(request, {
-      client: null,
-      configuredModelName: "gemini-y",
-      cache,
-      ...limits,
-    });
-    expect(otherModel.body).toMatchObject({
-      cached: false,
-      source: "fallback",
-    });
   });
 
   it("a 200 body — fresh, cached, and no-model-configured — always validates against analysisResponseSchema", async () => {
@@ -512,13 +416,7 @@ describe("handleAnalysisRequest — site-wide daily model cap (M1)", () => {
       limiter: alwaysAllow(),
       globalLimiter: neverAllow(),
     });
-    const key = computeCacheKey(
-      request.fit,
-      request.measurements,
-      "en",
-      undefined,
-      FAKE_MODEL,
-    );
+    const key = computeCacheKey(request.fit, request.measurements, "en");
     expect(await cache.get(request.scanId, key)).toBeNull();
 
     const second = await handleAnalysisRequest(request, {

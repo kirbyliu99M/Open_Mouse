@@ -4,7 +4,6 @@ import {
   buildPrompt,
 } from "../../src/server/analysis/analyse";
 import { computeCacheKey } from "../../src/server/analysis/cache";
-import { DEFAULT_GEMINI_ANALYSIS_MODEL } from "../../src/server/analysis/model-config";
 import { buildAnalysisInput } from "../../src/server/analysis/input";
 import { collectNumbers } from "../../src/server/analysis/numerals";
 import type { FitEntry, ReasonCode } from "../../src/lib/contracts/fit";
@@ -16,8 +15,6 @@ import {
 } from "../../src/lib/results/caveats";
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
 import { FANTECH_ARIA_E_165_76_V1 } from "./fixtures/caveat-entries";
-
-const MODEL = DEFAULT_GEMINI_ANALYSIS_MODEL;
 
 describe("buildAnalysisInput", () => {
   it("replaces the engine version with a provisional flag and keeps grip style, exclusions and already-rounded targets", () => {
@@ -76,11 +73,11 @@ describe("buildAnalysisInput", () => {
   it("a typed hand size and a measured one do not share a cached answer", () => {
     const fit = makeFit();
     const measurements = makeMeasurements();
-    expect(
-      computeCacheKey(fit, measurements, "en", "manual-entry", MODEL),
-    ).not.toBe(computeCacheKey(fit, measurements, "en", "paper-edge", MODEL));
-    expect(computeCacheKey(fit, measurements, "en", null, MODEL)).toBe(
-      computeCacheKey(fit, measurements, "en", undefined, MODEL),
+    expect(computeCacheKey(fit, measurements, "en", "manual-entry")).not.toBe(
+      computeCacheKey(fit, measurements, "en", "paper-edge"),
+    );
+    expect(computeCacheKey(fit, measurements, "en", null)).toBe(
+      computeCacheKey(fit, measurements, "en"),
     );
   });
 

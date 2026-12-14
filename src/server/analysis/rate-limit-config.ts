@@ -4,10 +4,7 @@
  * rather than inlined at the route.
  *
  * Chosen against PLAN §M5's cost table, using its more conservative,
- * post-2027-01-01 rate ($0.022/analysis — $1.50 / $7.50 per 1M tokens).
- * Since 2026-12-14 the default model, `gemini-4-hydrogen`, is billed at that
- * same $1.50 / $7.50 rate from day one, so $0.022 is today's cost, not a
- * future one.
+ * post-2027-01-01 rate ($0.022/analysis — the rates double on that date).
  * A cache hit (identical fit: same measurements rounded to 1 mm, same grip
  * style, same top-3 mice) costs nothing, so this bounds what one IP can
  * force in real, uncached model calls even if it varies its measurements

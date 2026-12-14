@@ -13,7 +13,6 @@ import {
   InMemoryAnalysisCache,
   type CachedAnalysis,
 } from "../../src/server/analysis/cache";
-import { DEFAULT_GEMINI_ANALYSIS_MODEL } from "../../src/server/analysis/model-config";
 import { makeFit, makeMeasurements } from "./analysis-fixtures";
 
 const CACHED: CachedAnalysis = {
@@ -29,9 +28,6 @@ const CACHED: CachedAnalysis = {
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-/** The model the site writes analyses with; part of every cache key. */
-const MODEL = DEFAULT_GEMINI_ANALYSIS_MODEL;
-
 describe("computeCacheKey", () => {
   it("uses prompt version 13 (near reason, 2026-12-14)", () => {
     expect(ANALYSIS_PROMPT_VERSION).toBe(13);
@@ -39,12 +35,12 @@ describe("computeCacheKey", () => {
   it("is deterministic for the same fit and measurements (identical input -> same key)", () => {
     const fit = makeFit();
     const measurements = makeMeasurements();
-    expect(computeCacheKey(fit, measurements, "en", undefined, MODEL)).toBe(
-      computeCacheKey(fit, measurements, "en", undefined, MODEL),
+    expect(computeCacheKey(fit, measurements, "en")).toBe(
+      computeCacheKey(fit, measurements, "en"),
     );
   });
 
-  it("matches sha256(promptVersion + model name + score mode + the canonical first prompt) exactly, so ANALYSIS_PROMPT_VERSION participates", () => {
+  it("matches sha256(promptVersion + score mode + the canonical first prompt) exactly, so ANALYSIS_PROMPT_VERSION participates", () => {
     const fit = makeFit();
     const measurements = makeMeasurements();
     const prompt = buildPrompt(
@@ -52,49 +48,21 @@ describe("computeCacheKey", () => {
         buildAnalysisInput(fit, measurements, "en"),
       ) as AnalysisInput,
     );
-    const key = computeCacheKey(fit, measurements, "en", undefined, MODEL);
+    const key = computeCacheKey(fit, measurements, "en");
     expect(key).toBe(
       sha256(`${ANALYSIS_PROMPT_VERSION}
-model:${MODEL}
 scored
 ${prompt}`),
     );
     expect(key).not.toBe(
       sha256(`${ANALYSIS_PROMPT_VERSION + 1}
-model:${MODEL}
 scored
 ${prompt}`),
     );
   });
 
-  // Model switch (2026-12-14): prose one model wrote must not be served once
-  // the site writes with another, even for an identical prompt.
-  it("changes when the model name changes, and only then", () => {
-    const fit = makeFit();
-    const measurements = makeMeasurements();
-    const hydrogen = computeCacheKey(
-      fit,
-      measurements,
-      "en",
-      undefined,
-      "gemini-4-hydrogen",
-    );
-    expect(
-      computeCacheKey(fit, measurements, "en", undefined, "gemini-3.8-flash"),
-    ).not.toBe(hydrogen);
-    expect(
-      computeCacheKey(fit, measurements, "en", undefined, "gemini-4-hydrogen"),
-    ).toBe(hydrogen);
-  });
-
   it("is a 64-character hex sha256 digest", () => {
-    const key = computeCacheKey(
-      makeFit(),
-      makeMeasurements(),
-      "en",
-      undefined,
-      MODEL,
-    );
+    const key = computeCacheKey(makeFit(), makeMeasurements(), "en");
     expect(key).toMatch(/^[0-9a-f]{64}$/);
   });
 
@@ -110,8 +78,8 @@ ${prompt}`),
         stated: "palm",
       } as FitResponse["gripStyle"],
     });
-    expect(computeCacheKey(fitA, measurements, "en", undefined, MODEL)).toBe(
-      computeCacheKey(fitB, measurements, "en", undefined, MODEL),
+    expect(computeCacheKey(fitA, measurements, "en")).toBe(
+      computeCacheKey(fitB, measurements, "en"),
     );
   });
 
@@ -124,15 +92,11 @@ ${prompt}`),
       makeFit({ engineVersion: "fit-v0-provisional" }),
       measurements,
       "en",
-      undefined,
-      MODEL,
     );
     const b = computeCacheKey(
       makeFit({ engineVersion: "fit-v9-different" }),
       measurements,
       "en",
-      undefined,
-      MODEL,
     );
     expect(a).toBe(b);
   });
@@ -140,7 +104,7 @@ ${prompt}`),
   it("changes when grip used changes", () => {
     const fit = makeFit();
     const measurements = makeMeasurements();
-    const base = computeCacheKey(fit, measurements, "en", undefined, MODEL);
+    const base = computeCacheKey(fit, measurements, "en");
     expect(
       computeCacheKey(
         makeFit({
@@ -148,8 +112,6 @@ ${prompt}`),
         }),
         measurements,
         "en",
-        undefined,
-        MODEL,
       ),
     ).not.toBe(base);
   });
@@ -157,7 +119,7 @@ ${prompt}`),
   it("does not change when only a slug changes (slugs never reach the prompt)", () => {
     const fit = makeFit();
     const measurements = makeMeasurements();
-    const base = computeCacheKey(fit, measurements, "en", undefined, MODEL);
+    const base = computeCacheKey(fit, measurements, "en");
     expect(
       computeCacheKey(
         makeFit({
@@ -170,8 +132,6 @@ ${prompt}`),
         }),
         measurements,
         "en",
-        undefined,
-        MODEL,
       ),
     ).toBe(base);
   });
@@ -179,7 +139,7 @@ ${prompt}`),
   it("changes when a top-3 model name changes", () => {
     const fit = makeFit();
     const measurements = makeMeasurements();
-    const base = computeCacheKey(fit, measurements, "en", undefined, MODEL);
+    const base = computeCacheKey(fit, measurements, "en");
     expect(
       computeCacheKey(
         makeFit({
@@ -192,8 +152,6 @@ ${prompt}`),
         }),
         measurements,
         "en",
-        undefined,
-        MODEL,
       ),
     ).not.toBe(base);
   });
@@ -249,9 +207,9 @@ ${prompt}`),
     expect(narrowPref.results[0]!.mouse.slug).toBe(
       widePref.results[0]!.mouse.slug,
     );
-    expect(
-      computeCacheKey(narrowPref, measurements, "en", undefined, MODEL),
-    ).not.toBe(computeCacheKey(widePref, measurements, "en", undefined, MODEL));
+    expect(computeCacheKey(narrowPref, measurements, "en")).not.toBe(
+      computeCacheKey(widePref, measurements, "en"),
+    );
   });
 
   // H1: `includeVertical` changes which mice are excluded (see
@@ -262,9 +220,9 @@ ${prompt}`),
     const measurements = makeMeasurements();
     const fitA = makeFit(); // fixture's default excluded: one vertical mouse
     const fitB = makeFit({ excluded: [] }); // includeVertical: true -> nothing excluded
-    expect(
-      computeCacheKey(fitA, measurements, "en", undefined, MODEL),
-    ).not.toBe(computeCacheKey(fitB, measurements, "en", undefined, MODEL));
+    expect(computeCacheKey(fitA, measurements, "en")).not.toBe(
+      computeCacheKey(fitB, measurements, "en"),
+    );
   });
 
   it("hashes the one-decimal-mm value the model actually sees, not the raw float", () => {
@@ -274,15 +232,11 @@ ${prompt}`),
       fit,
       makeMeasurements({ handLengthMm: 180.44 }),
       "en",
-      undefined,
-      MODEL,
     );
     const b = computeCacheKey(
       fit,
       makeMeasurements({ handLengthMm: 180.36 }),
       "en",
-      undefined,
-      MODEL,
     );
     expect(a).toBe(b);
     // oneDecimal(180.46) === 180.5 -- a genuinely different shown value.
@@ -290,8 +244,6 @@ ${prompt}`),
       fit,
       makeMeasurements({ handLengthMm: 180.46 }),
       "en",
-      undefined,
-      MODEL,
     );
     expect(a).not.toBe(c);
   });
@@ -329,13 +281,7 @@ describe("InMemoryAnalysisCache", () => {
   });
   it("misses before a set, hits after", async () => {
     const cache = new InMemoryAnalysisCache();
-    const key = computeCacheKey(
-      makeFit(),
-      makeMeasurements(),
-      "en",
-      undefined,
-      MODEL,
-    );
+    const key = computeCacheKey(makeFit(), makeMeasurements(), "en");
     expect(await cache.get("scan-a", key)).toBeNull();
     await cache.set("scan-a", key, CACHED);
     expect(await cache.get("scan-a", key)).toEqual(CACHED);
@@ -345,7 +291,7 @@ describe("InMemoryAnalysisCache", () => {
     const cache = new InMemoryAnalysisCache();
     await cache.set(
       "scan-a",
-      computeCacheKey(makeFit(), makeMeasurements(), "en", undefined, MODEL),
+      computeCacheKey(makeFit(), makeMeasurements(), "en"),
       CACHED,
     );
     const otherKey = computeCacheKey(
@@ -359,21 +305,13 @@ describe("InMemoryAnalysisCache", () => {
       }),
       makeMeasurements(),
       "en",
-      undefined,
-      MODEL,
     );
     expect(await cache.get("scan-a", otherKey)).toBeNull();
   });
 
   it("stores and returns the provenance alongside the output", async () => {
     const cache = new InMemoryAnalysisCache();
-    const key = computeCacheKey(
-      makeFit(),
-      makeMeasurements(),
-      "en",
-      undefined,
-      MODEL,
-    );
+    const key = computeCacheKey(makeFit(), makeMeasurements(), "en");
     await cache.set("scan-a", key, CACHED);
     const result = await cache.get("scan-a", key);
     expect(result?.source).toBe("model");

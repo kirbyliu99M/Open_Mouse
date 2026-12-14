@@ -19,7 +19,6 @@ import {
   ANALYSIS_PROMPT_VERSION,
   computeCacheKey,
 } from "../../src/server/analysis/cache";
-import { DEFAULT_GEMINI_ANALYSIS_MODEL } from "../../src/server/analysis/model-config";
 import { FakeTextModel } from "../../src/server/analysis/client";
 import { buildAnalysisInput } from "../../src/server/analysis/input";
 import { findMedicalClaimTerm } from "../../src/server/analysis/medicalClaims";
@@ -50,7 +49,6 @@ const IN: FitResponse = makeFit({
   },
 });
 const M = makeMeasurements();
-const MODEL = DEFAULT_GEMINI_ANALYSIS_MODEL;
 const TOTAL = OUT.results[0]!.total; // 88: nothing else in the input is 88
 
 const dataPart = (prompt: string) =>
@@ -414,8 +412,8 @@ describe("the cache key, unscored", () => {
   it("is on version 13 and differs from the scored key of the same scan", () => {
     expect(ANALYSIS_PROMPT_VERSION).toBe(13);
     for (const locale of ["en", "zh-TW"] as const) {
-      expect(computeCacheKey(OUT, M, locale, undefined, MODEL)).not.toBe(
-        computeCacheKey(IN, M, locale, undefined, MODEL),
+      expect(computeCacheKey(OUT, M, locale)).not.toBe(
+        computeCacheKey(IN, M, locale),
       );
     }
   });
@@ -430,8 +428,6 @@ describe("the cache key, unscored", () => {
         catalogueLengthRangeMm: [70.4, 138.4],
       },
     };
-    expect(computeCacheKey(below, M, "en", undefined, MODEL)).toBe(
-      computeCacheKey(OUT, M, "en", undefined, MODEL),
-    );
+    expect(computeCacheKey(below, M, "en")).toBe(computeCacheKey(OUT, M, "en"));
   });
 });

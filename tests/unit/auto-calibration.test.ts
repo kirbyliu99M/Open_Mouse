@@ -11,7 +11,6 @@ import {
 } from "../../src/lib/contracts/fit";
 import type { PainPoint } from "../../src/lib/contracts/survey";
 import { computeCacheKey } from "../../src/server/analysis/cache";
-import { DEFAULT_GEMINI_ANALYSIS_MODEL } from "../../src/server/analysis/model-config";
 import { buildAnalysisInput } from "../../src/server/analysis/input";
 import {
   MIN_AUTO_CALIBRATION_REFERENCES,
@@ -42,7 +41,6 @@ import {
 const SCAN_ID = "5f0c6f7e-1c2d-4b8a-9d3e-2a1b0c9d8e7f";
 const NOW = () => new Date("2026-10-20T12:00:00Z");
 const NO_PREFS = fitPreferencesSchema.parse({});
-const MODEL = DEFAULT_GEMINI_ANALYSIS_MODEL;
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -618,22 +616,8 @@ describe("loadOwnedFit with the survey", () => {
     ).toBe(true);
     for (const locale of ["en", "zh-TW"] as const) {
       expect(
-        computeCacheKey(
-          calibrated.fit,
-          calibrated.measurements,
-          locale,
-          undefined,
-          MODEL,
-        ),
-      ).not.toBe(
-        computeCacheKey(
-          plain.fit,
-          plain.measurements,
-          locale,
-          undefined,
-          MODEL,
-        ),
-      );
+        computeCacheKey(calibrated.fit, calibrated.measurements, locale),
+      ).not.toBe(computeCacheKey(plain.fit, plain.measurements, locale));
     }
   });
 });
