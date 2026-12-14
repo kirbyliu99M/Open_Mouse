@@ -89,6 +89,12 @@ export interface ResultsScreensCopy {
     rowLength: string;
     rowGripWidth: string;
     rowHeight: string;
+    /**
+     * Under the table when the grip-width row shows the engine's effective
+     * width, which differs from the listed width (side shape, thumb rest).
+     * candidate, 未拍板 (2026-12-15).
+     */
+    gripWidthNote: string;
   };
   confidenceNote: string;
   viewer: {
@@ -169,6 +175,8 @@ export const zhTW: ResultsScreensCopy = {
     rowLength: "長度",
     rowGripWidth: "握寬",
     rowHeight: "高度",
+    // candidate, 未拍板 (2026-12-15)
+    gripWidthNote: "握寬已依側邊形狀調整，和規格表的寬度不同。",
   },
   confidenceNote:
     "我們還沒評估這支滑鼠的形狀，隨著我們更了解它的形狀，排名可能會改變。",
@@ -256,6 +264,9 @@ export const en: ResultsScreensCopy = {
     rowLength: "Length",
     rowGripWidth: "Grip width",
     rowHeight: "Height",
+    // candidate, 未拍板 (2026-12-15)
+    gripWidthNote:
+      "Grip width is adjusted for the side shape, so it differs from the listed width.",
   },
   confidenceNote:
     "We haven't assessed this mouse's shape yet. This ranking may change as we learn more about its shape.",

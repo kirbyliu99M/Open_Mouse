@@ -264,6 +264,14 @@
   font-size: 0.75rem;
 }
 
+/* The grip-width row shows the engine's effective width (demo prep
+   2026-12-15, candidate): one small line under the table says so. */
+.results-targetDeltas-note {
+  margin: 0.375rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
 /* ---- Sub-score bars ---- */
 .results-subscoreGrid {
   display: grid;
@@ -563,6 +571,7 @@
 .results-mouseHeader-stats dt,
 .results-targetDeltas caption,
 .results-targetDeltas th[scope="col"],
+.results-targetDeltas-note,
 .results-analysis-caveats,
 .results-subscoreBar-reason,
 .results-sizeNotice,

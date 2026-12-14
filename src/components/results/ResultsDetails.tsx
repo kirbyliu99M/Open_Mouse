@@ -101,7 +101,7 @@ export function ResultsDetails({
 
         <TargetDeltas
           targets={response.targets}
-          mouse={mouse}
+          entry={entry}
           language={language}
         />
 
