@@ -13,13 +13,14 @@
  */
 import { describe, expect, it } from "vitest";
 import catalogueJson from "../../src/db/seed/catalogue.json";
-import type { FitEntry, GripStyle } from "../../src/lib/contracts/fit";
+import type { FitEntry, FitFeel, GripStyle } from "../../src/lib/contracts/fit";
 import { bandOf } from "../../src/lib/fit/bands";
 import {
   NEAR_BANDS,
   NEAR_MIN,
   reasonsOf,
   shownCaveats,
+  strengthsOf,
 } from "../../src/lib/results/caveats";
 import { computeSize } from "../../src/server/catalogue/size";
 import type { EngineId } from "../../src/server/fit/coefficients";
@@ -125,4 +126,86 @@ describe("why coverage on the seed catalogue (candidate, 未拍板 2026-12-14)",
       expect(empty).toEqual([]);
     },
   );
+});
+
+/**
+ * Kirby's live test (2026-12-14) named Logitech G903 as the 適合你 pick with
+ * no reason. Survey calibration (v3, a signed-in person's own ratings) can
+ * lift it to good while no sub-score is *_ideal; a scratch sweep found 352 of
+ * 1,872 good / very good G903 results with no positive code. Here: v3, G903
+ * rated plus one other mouse, a range of hands and feel answers.
+ */
+describe("G903 under survey calibration (candidate, 未拍板 2026-12-14)", () => {
+  const G903 = "logitech-g903-lightspeed";
+  const FEELS: FitFeel[] = [-1, 0, 1];
+
+  it("the known case: good, no positive code, still one reason", () => {
+    const out = scoreWithEngine(
+      "v3",
+      { handLengthMm: 170, palmLengthMm: 97, palmWidthMm: 76 } as Parameters<
+        typeof scoreWithEngine
+      >[1],
+      catalogue,
+      {
+        includeVertical: false,
+        gripStyle: "claw",
+        references: [G903, "logitech-g502-x"].map((slug) => ({
+          slug,
+          grips: [],
+          feel: { length: -1, width: 1, height: 0 },
+          specialUse: false,
+        })),
+      },
+      "right",
+    );
+    const e = out.results.find((x) => x.mouse.slug === G903)!;
+    expect(bandOf(e.total)).toBe("good");
+    expect(strengthsOf(e)).toEqual([]);
+    expect(reasonsOf(e).length).toBeGreaterThan(0);
+  });
+
+  it("every good / very good G903 result has a reason", () => {
+    let checked = 0;
+    const empty: string[] = [];
+    for (const L of [170, 185, 200]) {
+      for (const W of [76, 82, 88]) {
+        for (const grip of GRIPS) {
+          for (const fl of FEELS) {
+            for (const fw of FEELS) {
+              const out = scoreWithEngine(
+                "v3",
+                {
+                  handLengthMm: L,
+                  palmLengthMm: Math.round(L * 0.57),
+                  palmWidthMm: W,
+                } as Parameters<typeof scoreWithEngine>[1],
+                catalogue,
+                {
+                  includeVertical: false,
+                  ...(grip ? { gripStyle: grip } : {}),
+                  references: [G903, "logitech-g502-x"].map((slug) => ({
+                    slug,
+                    grips: [],
+                    feel: { length: fl, width: fw, height: 0 },
+                    specialUse: false,
+                  })),
+                },
+                "right",
+              );
+              const e = out.results.find((x) => x.mouse.slug === G903);
+              if (!e) continue;
+              const band = bandOf(e.total);
+              if (band === null || !NEAR_BANDS.includes(band)) continue;
+              checked++;
+              if (reasonsOf(e).length === 0) {
+                empty.push(`${L}/${W} ${grip ?? "unstated"} ${fl},${fw}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+    expect(empty).toEqual([]);
+  });
 });
