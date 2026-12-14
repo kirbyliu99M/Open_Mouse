@@ -327,6 +327,24 @@ describe("the views", () => {
     expect(en.cannotRead).toHaveLength(zhTW.cannotRead.length);
   });
 
+  it("names what the assistant can save (report_outcome writes; fixer 2026-12-15)", () => {
+    const html = consentHtml();
+    expect(html).toContain(zhTW.canSaveHeading("Claude"));
+    for (const item of zhTW.canSave) expect(html).toContain(item);
+    const saves = zhTW.canSave.join("、");
+    for (const fact of ["使用回報", "刪除", "舒適度", "長寬高", "問卷"]) {
+      expect(saves).toContain(fact);
+    }
+    expect(en.canSave).toHaveLength(zhTW.canSave.length);
+    // Between what it reads and what it never reads.
+    expect(html.indexOf(zhTW.canSaveHeading("Claude"))).toBeGreaterThan(
+      html.indexOf(zhTW.canRead.at(-1)!),
+    );
+    expect(html.indexOf(zhTW.canSaveHeading("Claude"))).toBeLessThan(
+      html.indexOf(zhTW.cannotHeading),
+    );
+  });
+
   it("renders in English from the en table", () => {
     const html = consentHtml(en);
     expect(html).toContain(en.consentTitle("Claude"));

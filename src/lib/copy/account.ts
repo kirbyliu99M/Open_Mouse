@@ -275,8 +275,9 @@ export const zhTW: AccountCopy = {
 
   // CANDIDATE (草稿，未拍板, 2026-12-13): 已連接的 AI 助理.
   assistantsHeading: "已連接的 AI 助理",
+  // candidate, 未拍板 (2026-12-15): names the report_outcome write.
   assistantsIntro:
-    "這些助理可以讀取你的手型和合手結果。中斷後，助理就讀不到了。",
+    "這些助理可以讀取你的手型和合手結果，也能在你要求時存下滑鼠使用回報。中斷後，助理就不能再讀取或存檔；已存的回報不會刪除。",
   assistantFallbackName: "AI 助理",
   assistantConnectedOn: (date) => `${date} 連接`,
   assistantActiveUntil: (date) => `有效到 ${date}`,
@@ -429,8 +430,9 @@ export const en: AccountCopy = {
 
   // CANDIDATE (draft, 未拍板, 2026-12-13): connected AI assistants.
   assistantsHeading: "Connected AI assistants",
+  // candidate, 未拍板 (2026-12-15): names the report_outcome write.
   assistantsIntro:
-    "These assistants can read your hand shape and fit results. Once you disconnect, they can't.",
+    "These assistants can read your hand shape and fit results, and save a mouse report when you ask. Once you disconnect, they can't do either; reports already saved stay.",
   assistantFallbackName: "AI assistant",
   assistantConnectedOn: (date) => `Connected ${date}`,
   assistantActiveUntil: (date) => `Active until ${date}`,

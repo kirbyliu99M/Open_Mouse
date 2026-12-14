@@ -103,7 +103,7 @@ describe("AssistantsSection", () => {
       rows: [row("famOne", "2026-12-27T20:00:00.000Z")],
     });
     expect(zhTW.assistantsIntro).toBe(
-      "這些助理可以讀取你的手型和合手結果。中斷後，助理就讀不到了。",
+      "這些助理可以讀取你的手型和合手結果，也能在你要求時存下滑鼠使用回報。中斷後，助理就不能再讀取或存檔；已存的回報不會刪除。",
     );
     const intro = html.indexOf(zhTW.assistantsIntro);
     expect(intro).toBeGreaterThan(html.indexOf(zhTW.assistantsHeading));

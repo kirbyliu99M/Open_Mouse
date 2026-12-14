@@ -16,7 +16,9 @@
  * (`canRead`), privacy item 三.9 / 3.9 (`legal.ts`) and the tool output
  * (`present.ts`: hand type, hand length, palm width, grip, which hand, scan
  * date, whether the sizes were typed, fit results) say the same thing; the
- * policy has the full list.
+ * policy has the full list. Since 2026-12-15 `report_outcome` also writes
+ * (a report row; comfort and size feel into that mouse's questionnaire
+ * answer), so the screen names that too (`canSaveHeading` / `canSave`).
  *
  * Words follow Pencil AU-2 / AU-3 (2026-12-13) except where the code says
  * otherwise: the profile page is 「我的檔案」 (not 「帳號頁」), the policy's
@@ -82,6 +84,12 @@ export interface OAuthCopy {
    * step.
    */
   canRead: readonly string[];
+  /**
+   * What the assistant can save when the person asks (`report_outcome`).
+   * candidate, 未拍板 (2026-12-15).
+   */
+  canSaveHeading: (label: string) => string;
+  canSave: readonly string[];
   cannotHeading: string;
   cannotRead: readonly string[];
   /** The store promise and where to disconnect. */
@@ -129,6 +137,12 @@ export const zhTW: OAuthCopy = {
     "適合你的滑鼠類型、手長和掌寬、握法、左右手",
     "掃描日期，以及尺寸是不是你自己輸入的",
     "哪些滑鼠合手、合手程度，以及為什麼",
+  ],
+  // candidate, 未拍板 (2026-12-15): report_outcome writes.
+  canSaveHeading: (label) => `你要求時，${label} 可以存到你的帳號`,
+  canSave: [
+    "滑鼠使用回報，可在「我的檔案」頁刪除",
+    "回報的舒適度和長寬高感覺，會更新你對這支滑鼠的問卷回答",
   ],
   cannotHeading: "不會讀到",
   cannotRead: ["照片、email", "其他人的資料"],
@@ -192,6 +206,12 @@ export const en: OAuthCopy = {
     "The mouse size that suits you, hand length and palm width, grip, which hand",
     "The scan date, and whether you typed the sizes in yourself",
     "Which mice fit, how well, and why",
+  ],
+  // candidate, 未拍板 (2026-12-15): report_outcome writes.
+  canSaveHeading: (label) => `When you ask, ${label} can save to your account`,
+  canSave: [
+    "Mouse reports, which you can delete on your profile page",
+    "The comfort and size feel you report, which update your questionnaire answer for that mouse",
   ],
   cannotHeading: "It will not see",
   cannotRead: ["Photos, your email", "Anyone else's data"],

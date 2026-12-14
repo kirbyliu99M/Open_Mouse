@@ -167,6 +167,12 @@ export function ConsentView({
             <li key={item}>{item}</li>
           ))}
         </ul>
+        <h2 className="oauth-scope-heading">{copy.canSaveHeading(label)}</h2>
+        <ul className="oauth-scope-list">
+          {copy.canSave.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
         <h2 className="oauth-scope-heading">{copy.cannotHeading}</h2>
         <ul className="oauth-scope-list oauth-scope-not">
           {copy.cannotRead.map((item) => (
