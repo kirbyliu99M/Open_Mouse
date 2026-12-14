@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_GEMINI_ANALYSIS_MODEL } from "../../src/server/analysis/model-config";
 import {
+  createGeminiVisionClassifier,
+  DEFAULT_GEMINI_MODEL,
   FakeVisionClassifier,
   GeminiResponseError,
   parseBooleanResponse,
@@ -121,5 +124,25 @@ describe("FakeVisionClassifier", () => {
     expect(classifier.calls).toEqual([
       { kind: "enum", prompt: "descriptor prompt", images: [images[0]] },
     ]);
+  });
+});
+
+describe("the classifier's model (2026-12-15)", () => {
+  it("defaults to gemini-4-hydrogen, the same model as the analysis", () => {
+    expect(DEFAULT_GEMINI_MODEL).toBe("gemini-4-hydrogen");
+    expect(DEFAULT_GEMINI_MODEL).toBe(DEFAULT_GEMINI_ANALYSIS_MODEL);
+    // Construction only: no request is made.
+    expect(
+      createGeminiVisionClassifier({ GEMINI_API_KEY: "test-key" }).modelName,
+    ).toBe("gemini-4-hydrogen");
+  });
+
+  it("GEMINI_MODEL still overrides it", () => {
+    expect(
+      createGeminiVisionClassifier({
+        GEMINI_API_KEY: "test-key",
+        GEMINI_MODEL: " gemini-3.8-flash ",
+      }).modelName,
+    ).toBe("gemini-3.8-flash");
   });
 });
