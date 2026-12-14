@@ -96,7 +96,7 @@ test.describe("brand icons and share preview", () => {
   }) => {
     await page.goto("/");
 
-    expect(await metaContent(page, "property", "og:title")).toBe(SITE_NAME);
+    expect(await metaContent(page, "property", "og:title")).toBe(en.homeTitle);
     expect(await metaContent(page, "property", "og:site_name")).toBe(SITE_NAME);
     expect(await metaContent(page, "property", "og:type")).toBe("website");
 
@@ -107,7 +107,7 @@ test.describe("brand icons and share preview", () => {
     expect(await metaContent(page, "name", "twitter:card")).toBe(
       "summary_large_image",
     );
-    expect(await metaContent(page, "name", "twitter:title")).toBe(SITE_NAME);
+    expect(await metaContent(page, "name", "twitter:title")).toBe(en.homeTitle);
 
     // Both cards say the same sentence as the page description.
     await expect(
@@ -128,16 +128,18 @@ test.describe("brand icons and share preview", () => {
   // A crawler's language comes from its Accept-Language: none at all is the
   // default (zh-TW), en-US is English. Each case uses a fresh request context,
   // so no header comes from the page's locale.
-  for (const { name, acceptLanguage, description } of [
+  for (const { name, acceptLanguage, description, homeTitle } of [
     {
       name: "no Accept-Language (zh-TW)",
       acceptLanguage: null,
       description: zhTW.description,
+      homeTitle: zhTW.homeTitle,
     },
     {
       name: "Accept-Language: en-US",
       acceptLanguage: "en-US",
       description: en.description,
+      homeTitle: en.homeTitle,
     },
   ]) {
     test(`a link-preview crawler gets the share tags inside <head>, ${name}`, async ({
@@ -155,7 +157,10 @@ test.describe("brand icons and share preview", () => {
         expect(res.status()).toBe(200);
         const html = await res.text();
         const head = html.slice(html.indexOf("<head"), html.indexOf("</head>"));
-        expect(head).toContain(`property="og:title" content="${SITE_NAME}"`);
+        expect(head).toContain(`property="og:title" content="${homeTitle}"`);
+        expect(head).toContain(
+          `property="og:site_name" content="${SITE_NAME}"`,
+        );
         expect(head).toMatch(
           /property="og:image" content="https?:\/\/[^"]+\/opengraph-image\.png/,
         );

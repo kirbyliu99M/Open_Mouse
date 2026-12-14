@@ -12,13 +12,20 @@ const GITHUB = "https://github.com/kirbyliu99M/Open_Mouse";
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
 
-/** The six links in the order the footer lays them out: href and visible name. */
+/**
+ * The nine links in the order the footer lays them out: href and visible name.
+ * The Cookie settings button shows only when GA4 is configured, which the e2e
+ * server is not.
+ */
 const LINKS: readonly (readonly [href: string, name: string])[] = [
-  ["/scan/easy", "Scan"],
-  ["/learn", "Learn"],
-  ["/mice", "All mice"],
-  ["/how-it-works", "How it works"],
-  ["/privacy", "Privacy"],
+  ["/en/scan/easy", "Scan"],
+  ["/en/learn", "Learn"],
+  ["/en/mice", "All mice"],
+  ["/en/compare", "Compare mice"],
+  ["/en/guides", "Guides"],
+  ["/en/how-it-works", "How it works"],
+  ["/en/faq", "FAQ"],
+  ["/en/privacy", "Privacy"],
   [GITHUB, "GitHub"],
 ];
 
@@ -33,7 +40,7 @@ async function box(page: Page, name: string) {
 
 test.describe("the site footer, in English", () => {
   for (const path of ["/", "/how-it-works", "/account"]) {
-    test(`${path} has the one merged footer: name, headline, three groups, six links`, async ({
+    test(`${path} has the one merged footer: name, headline, three groups, nine links`, async ({
       page,
     }) => {
       await page.goto(path);
@@ -51,8 +58,8 @@ test.describe("the site footer, in English", () => {
       const nav = footer.getByRole("navigation", { name: "Site links" });
       await expect(nav.getByRole("link")).toHaveCount(LINKS.length);
       for (const [group, names] of [
-        ["Product", ["Scan", "Learn", "All mice"]],
-        ["Trust", ["How it works", "Privacy"]],
+        ["Product", ["Scan", "Learn", "All mice", "Compare mice", "Guides"]],
+        ["Trust", ["How it works", "FAQ", "Privacy"]],
         ["Project", ["GitHub"]],
       ] as const) {
         await expect(
@@ -70,7 +77,7 @@ test.describe("the site footer, in English", () => {
       // GitHub leaves the site: an ordinary external link, no new tab forced.
       const github = nav.getByRole("link", { name: "GitHub" });
       await expect(github).toHaveAttribute("rel", "noopener noreferrer");
-      // The other six stay on the site and carry no rel.
+      // The other eight stay on the site and carry no rel.
       for (const [, name] of LINKS.filter(([, n]) => n !== "GitHub")) {
         await expect(
           nav.getByRole("link", { name, exact: true }),
@@ -211,18 +218,30 @@ test.describe("the site footer, in English", () => {
   }) => {
     await page.setViewportSize(PHONE);
     await page.goto("/how-it-works");
-    const [scan, learn, mice, how, privacy, github] = await Promise.all(
-      LINKS.map(([, name]) => box(page, name)),
-    );
+    const [scan, learn, mice, compare, guides, how, faq, privacy, github] =
+      await Promise.all(LINKS.map(([, name]) => box(page, name)));
     // Two columns: Product | Trust, rows aligned.
     expect(scan!.x).toBeLessThan(how!.x);
     expect(Math.abs(scan!.y - how!.y)).toBeLessThan(1);
-    expect(Math.abs(learn!.y - privacy!.y)).toBeLessThan(1);
+    expect(Math.abs(learn!.y - faq!.y)).toBeLessThan(1);
+    expect(Math.abs(mice!.y - privacy!.y)).toBeLessThan(1);
     expect(Math.abs(scan!.x - learn!.x)).toBeLessThan(1);
+    expect(Math.abs(scan!.x - guides!.x)).toBeLessThan(1);
     // The Project row is lower than both columns.
-    expect(github!.y).toBeGreaterThan(mice!.y + mice!.height);
+    expect(github!.y).toBeGreaterThan(guides!.y + guides!.height);
+    expect(github!.y).toBeGreaterThan(privacy!.y + privacy!.height);
     // Touch rows are at least 44 px high.
-    for (const b of [scan, learn, mice, how, privacy, github])
+    for (const b of [
+      scan,
+      learn,
+      mice,
+      compare,
+      guides,
+      how,
+      faq,
+      privacy,
+      github,
+    ])
       expect(b!.height).toBeGreaterThanOrEqual(44);
     // The mark sits at the right, level with the two lines of text.
     const mark = await page.locator(".siteFooter-mark").boundingBox();
@@ -240,7 +259,7 @@ test.describe("the site footer, in English", () => {
   }) => {
     await page.setViewportSize(DESKTOP);
     await page.goto("/how-it-works");
-    const [scan, learn, mice, how, privacy, github] = await Promise.all(
+    const [scan, learn, mice, , , how, , privacy, github] = await Promise.all(
       LINKS.map(([, name]) => box(page, name)),
     );
     expect(scan!.x).toBeLessThan(how!.x);

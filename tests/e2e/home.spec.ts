@@ -37,10 +37,10 @@ test("home shows the headline, the story's three parts and the CTA destinations"
     const scope = page.getByTestId(region);
     await expect(
       scope.getByRole("link", { name: "Scan my hand" }),
-    ).toHaveAttribute("href", "/scan/easy");
+    ).toHaveAttribute("href", "/en/scan/easy");
     await expect(
       scope.getByRole("link", { name: "How it works" }),
-    ).toHaveAttribute("href", "/how-it-works");
+    ).toHaveAttribute("href", "/en/how-it-works");
     // No copy of the Early preview note under the buttons any more.
     await expect(scope.getByText("Early preview")).toHaveCount(0);
   }
@@ -57,7 +57,7 @@ test("home shows the headline, the story's three parts and the CTA destinations"
     .getByTestId("site-footer")
     .getByRole("link", { name: "How it works" });
   await expect(footerLinks).toHaveCount(1);
-  await expect(footerLinks).toHaveAttribute("href", "/how-it-works");
+  await expect(footerLinks).toHaveAttribute("href", "/en/how-it-works");
 
   // The finale: Kirby's headline is real text over its drawing, and the
   // three mice and their captions are gone.
@@ -618,7 +618,7 @@ test("landing side menu lists How it works and returns focus on Escape", async (
   const menu = page.getByRole("dialog", { name: "Navigation" });
   await expect(
     menu.getByRole("link", { name: "How it works" }),
-  ).toHaveAttribute("href", "/how-it-works");
+  ).toHaveAttribute("href", "/en/how-it-works");
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(trigger).toBeFocused();

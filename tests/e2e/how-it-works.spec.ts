@@ -37,11 +37,11 @@ test("How it works shows the illustration, steps, privacy details and navigation
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "‹ Home" })).toHaveAttribute(
     "href",
-    "/",
+    "/en",
   );
   await expect(
     page.getByRole("link", { name: "Scan my hand" }),
-  ).toHaveAttribute("href", "/scan/easy");
+  ).toHaveAttribute("href", "/en/scan/easy");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
