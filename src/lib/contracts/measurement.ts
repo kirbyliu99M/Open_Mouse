@@ -645,6 +645,13 @@ export const scanMeasurementsResponseSchema = z.strictObject({
       palmWidthMm: z.number().positive(),
     })
     .optional(),
+  /**
+   * Fixer 2026-12-15 (candidate, 未拍板): true when the sizes were typed in
+   * (`calibrationMethod` "manual-entry"), so the 手型護照 says so as the
+   * results page and the connector (`typedByHand`) do. Absent when the
+   * scan's row has no calibration method (older rows).
+   */
+  typedByHand: z.boolean().optional(),
 });
 
 export type HandMeasurements = z.infer<typeof handMeasurementsSchema>;

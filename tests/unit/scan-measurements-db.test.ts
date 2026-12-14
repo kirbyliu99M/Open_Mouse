@@ -77,6 +77,8 @@ describe("GET /api/scans/{scanId}/measurements on a real database", () => {
       hand: "left",
       scannedAt: body.scannedAt,
       shownMm: { handLengthMm: 183.4, palmWidthMm: 84.7 },
+      // A scanned row, read through the real repo (fixer 2026-12-15).
+      typedByHand: false,
       measurements: {
         handLengthMm: 183.4,
         palmLengthMm: 101.3,

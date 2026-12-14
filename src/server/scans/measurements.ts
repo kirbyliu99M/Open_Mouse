@@ -113,6 +113,11 @@ export async function handleScanMeasurements(
         handLengthMm: shown.handLengthMm,
         palmWidthMm: shown.palmWidthMm,
       },
+      // Typed sizes, not a scan (fixer 2026-12-15, candidate): the passport
+      // says so, as the results page and the connector do.
+      ...(owned.calibrationMethod
+        ? { typedByHand: owned.calibrationMethod === "manual-entry" }
+        : {}),
     });
     return json(200, body);
   } catch {

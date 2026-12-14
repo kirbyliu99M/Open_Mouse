@@ -89,13 +89,30 @@ const EXCLUSION_ZH = {
  * the way `ResultsView` chooses it (`direction`, null meaning `partial`), so
  * the connector is never more absolute than the site (demo prep 2026-12-15;
  * the strings are the site's candidates). Null when bands are shown.
+ *
+ * `single` (check_fit, one mouse): the site's above / below sentences say
+ * 「下面是最接近的幾支」, which points at nothing there, so that clause is
+ * left out (`SINGLE_COVERAGE_NOTE`); partial names no list and is reused.
  */
 export function scoresHiddenNoteOf(
   coverage: FitCoverage | undefined,
+  single = false,
 ): string | null {
   if (coverage?.lengthOutOfRange !== true) return null;
-  return HAND_COPY.coverageNotice[coverage.direction ?? "partial"];
+  const direction = coverage.direction ?? "partial";
+  if (single && direction !== "partial") return SINGLE_COVERAGE_NOTE[direction];
+  return HAND_COPY.coverageNotice[direction];
 }
+
+/**
+ * The site's above / below coverage notices without 「下面是最接近的幾支」,
+ * for a one-mouse check_fit answer (fixer 2026-12-15).
+ * candidate, 未拍板 (2026-12-15)
+ */
+export const SINGLE_COVERAGE_NOTE = {
+  above: "你需要的滑鼠長度超過目錄裡最長的款式，所以不顯示合手度分數。",
+  below: "你需要的滑鼠長度比目錄裡最短的款式還短，所以不顯示合手度分數。",
+} as const;
 
 /**
  * The user's own assistant may look up what Palmate does not judge (demo prep
@@ -629,10 +646,12 @@ export function buildCheckFit(
     watchOutLevels: shown.watchOutLevels,
     alternatives,
     // The band word the alternatives share (「非常適合你」 or the good one),
-    // so neither the card nor the assistant promises more than they are.
+    // so the assistant never promises more than they are. The card does not
+    // draw it: it shows only 「更合手的選擇：」 and the names, which is true
+    // for either band (the checked mouse is fair or poor).
     // candidate, 未拍板 (2026-12-15)
     alternativesBand: altBand ? BAND_COPY.bands[altBand].label : null,
-    scoresHiddenNote: scoresHiddenNoteOf(fit.coverage),
+    scoresHiddenNote: scoresHiddenNoteOf(fit.coverage, true),
     page: shown.page,
     image: shown.image,
     note: BAND_COPY.provisional,

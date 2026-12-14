@@ -8,8 +8,11 @@
  * `PASSPORT_WHY_MAX`, as the connector's `WHY_MAX`) and the caveats
  * (`shownCaveats`, strong then mild) of `caveats.ts`, worded by
  * `reasonSentence` / `caveatSentence`. Out of the catalogue's length range no
- * band is named and the results page's own coverage notice is added, as the
- * connector's `scoresHiddenNote`.
+ * band is named and the results page's own coverage notice is put right
+ * under the picks heading (it says 「下面是最接近的幾支」), as the card draws
+ * it above the list. Typed sizes (manual entry) get the date line
+ * 「輸入日期」 and a line saying they were typed, not scanned, as the results
+ * page's manual-entry notice and the connector's `typedByHand` do.
  *
  * Numbers: the only millimetres are the person's own hand length and palm
  * width (engine scale, rounded to whole mm as the connector does), plus the
@@ -56,6 +59,8 @@ export interface PassportInput {
   hand: PassportHand;
   /** When the scan was made; null leaves the date line out. */
   scannedAt: Date | null;
+  /** The sizes were typed in (manual entry), not scanned. */
+  typedByHand?: boolean;
   language: Locale;
 }
 
@@ -67,6 +72,7 @@ export interface PassportInput {
 export function passportHandOf(m: ScanMeasurementsResponse): {
   hand: PassportHand;
   scannedAt: Date | null;
+  typedByHand: boolean;
 } {
   const hand = m.shownMm ?? {
     handLengthMm: m.measurements.handLengthMm,
@@ -76,6 +82,7 @@ export function passportHandOf(m: ScanMeasurementsResponse): {
   return {
     hand: { handLengthMm: hand.handLengthMm, palmWidthMm: hand.palmWidthMm },
     scannedAt: at !== null && !Number.isNaN(at.getTime()) ? at : null,
+    typedByHand: m.typedByHand === true,
   };
 }
 
@@ -97,6 +104,7 @@ export function buildPassportText({
   fit,
   hand,
   scannedAt,
+  typedByHand = false,
   language,
 }: PassportInput): string {
   const copy = resultsAdditionsCopy(language).passport;
@@ -106,7 +114,8 @@ export function buildPassportText({
 
   const lines: string[] = [copy.title];
   if (scannedAt !== null && !Number.isNaN(scannedAt.getTime())) {
-    lines.push(copy.scannedOn(passportDate(scannedAt)));
+    const date = passportDate(scannedAt);
+    lines.push(typedByHand ? copy.enteredOn(date) : copy.scannedOn(date));
   }
   lines.push(
     [
@@ -119,6 +128,7 @@ export function buildPassportText({
       ),
     ].join(copy.separator),
   );
+  if (typedByHand) lines.push(copy.typedNote);
   if (fit.handType) {
     const t = fit.handType;
     lines.push(
@@ -134,6 +144,9 @@ export function buildPassportText({
   }
 
   lines.push("", copy.picksHeading);
+  if (scoresHidden) {
+    lines.push(page.coverageNotice[fit.coverage?.direction ?? "partial"]);
+  }
   fit.results.slice(0, PASSPORT_PICKS).forEach((entry, i) => {
     const band = scoresHidden ? null : bandOf(entry.total);
     lines.push(
@@ -168,10 +181,6 @@ export function buildPassportText({
     }
   });
 
-  lines.push("");
-  if (scoresHidden) {
-    lines.push(page.coverageNotice[fit.coverage?.direction ?? "partial"]);
-  }
-  lines.push(bands.provisional, copy.aiNote);
+  lines.push("", bands.provisional, copy.aiNote);
   return lines.join("\n");
 }

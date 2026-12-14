@@ -16,6 +16,7 @@ type Phase = "idle" | "loading" | "copied" | "copyFailed" | "loadFailed";
 interface HandFacts {
   hand: PassportHand;
   scannedAt: Date | null;
+  typedByHand: boolean;
 }
 
 /** Thrown inside the copy when the hand data could not be read. */
@@ -56,8 +57,14 @@ export function PassportCopyButton({
   }
 
   async function makeText(): Promise<string> {
-    const { hand, scannedAt } = await loadFacts();
-    return buildPassportText({ fit: response, hand, scannedAt, language });
+    const { hand, scannedAt, typedByHand } = await loadFacts();
+    return buildPassportText({
+      fit: response,
+      hand,
+      scannedAt,
+      typedByHand,
+      language,
+    });
   }
 
   async function onClick() {

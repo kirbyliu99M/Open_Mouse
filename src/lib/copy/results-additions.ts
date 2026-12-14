@@ -36,6 +36,10 @@ export interface PassportCopy {
   /** First line of the text. */
   title: string;
   scannedOn: (date: string) => string;
+  /** The date line when the sizes were typed in, not scanned. */
+  enteredOn: (date: string) => string;
+  /** Under the hand line when the sizes were typed in. */
+  typedNote: string;
   hand: Record<"left" | "right", string>;
   handLength: (mm: number) => string;
   palmWidth: (mm: number) => string;
@@ -91,6 +95,9 @@ export const zhTW: ResultsAdditionsCopy = {
     textLabel: "手型護照文字",
     title: "Palmate 手型護照",
     scannedOn: (date) => `掃描日期：${date}`,
+    // candidate, 未拍板 (2026-12-15): typed sizes (fixer).
+    enteredOn: (date) => `輸入日期：${date}`,
+    typedNote: "尺寸是使用者自己輸入的，不是掃描；掌長為估計值。",
     hand: { left: "左手", right: "右手" },
     handLength: (mm) => `手長 ${mm} mm`,
     palmWidth: (mm) => `掌寬 ${mm} mm`,
@@ -127,6 +134,10 @@ export const en: ResultsAdditionsCopy = {
     textLabel: "Hand passport text",
     title: "Palmate hand passport",
     scannedOn: (date) => `Scanned: ${date}`,
+    // candidate, 未拍板 (2026-12-15): typed sizes (fixer).
+    enteredOn: (date) => `Entered: ${date}`,
+    typedNote:
+      "The sizes were typed in by the user, not scanned; palm length is an estimate.",
     hand: { left: "Left hand", right: "Right hand" },
     handLength: (mm) => `hand length ${mm} mm`,
     palmWidth: (mm) => `palm width ${mm} mm`,

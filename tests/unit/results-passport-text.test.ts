@@ -152,6 +152,38 @@ describe("buildPassportText", () => {
     }
     expect(out).toContain(scoresHiddenNoteOf(OUT_OF_RANGE)!);
     expect(out).toContain(RESULTS_PAGE_COPY["zh-TW"].coverageNotice.above);
+    // Right under the picks heading, above the list it points at (「下面」).
+    const lines = out.split("\n");
+    const heading = lines.indexOf(zhTW.passport.picksHeading);
+    expect(lines[heading + 1]).toBe(
+      RESULTS_PAGE_COPY["zh-TW"].coverageNotice.above,
+    );
+    expect(lines[heading + 2]).toMatch(/^1\. /);
+  });
+
+  it("typed sizes: an 輸入日期 line and a typed-not-scanned line, never 掃描日期", () => {
+    const out = buildPassportText({
+      fit: MIXED,
+      hand: HAND,
+      scannedAt: SCANNED,
+      typedByHand: true,
+      language: "zh-TW",
+    });
+    const lines = out.split("\n");
+    expect(lines[1]).toBe("輸入日期：2026-12-15");
+    expect(lines[3]).toBe(zhTW.passport.typedNote);
+    expect(out).not.toContain("掃描日期");
+    expect(zhTW.passport.typedNote).toContain("掌長為估計值");
+    const enOut = buildPassportText({
+      fit: MIXED,
+      hand: HAND,
+      scannedAt: SCANNED,
+      typedByHand: true,
+      language: "en",
+    });
+    expect(enOut).toContain(en.passport.typedNote);
+    expect(enOut).toContain("Entered: 2026-12-15");
+    expect(enOut).not.toMatch(/[㐀-鿿]/);
   });
 
   it("ends with the provisional note and the line for the AI", () => {
@@ -195,7 +227,16 @@ describe("passportHandOf", () => {
     ).toEqual({
       hand: { handLengthMm: 186.2, palmWidthMm: 85.1 },
       scannedAt: new Date("2026-12-14T17:30:00.000Z"),
+      typedByHand: false,
     });
+    expect(
+      passportHandOf({
+        scanId: SCAN_ID,
+        hand: "right",
+        measurements: stored,
+        typedByHand: true,
+      }).typedByHand,
+    ).toBe(true);
   });
 
   it("falls back to the stored pair and no date from an older server", () => {
@@ -204,6 +245,7 @@ describe("passportHandOf", () => {
     ).toEqual({
       hand: { handLengthMm: 183.4, palmWidthMm: 84.7 },
       scannedAt: null,
+      typedByHand: false,
     });
   });
 });

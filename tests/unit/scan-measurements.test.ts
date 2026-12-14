@@ -101,6 +101,24 @@ describe("GET /api/scans/{scanId}/measurements: a successful read", () => {
     expect(body.measurements).toEqual(FULL);
   });
 
+  it("says whether the sizes were typed in (manual entry), only when the row knows its method", async () => {
+    const typed = await handleScanMeasurements(get(), SCAN_ID, {
+      repo: repoReturning({
+        ...owned(REQUIRED_ONLY),
+        calibrationMethod: "manual-entry",
+      }),
+      getUserId: async () => null,
+    });
+    expect(
+      scanMeasurementsResponseSchema.parse(await typed.json()).typedByHand,
+    ).toBe(true);
+    const scanned = await handleScanMeasurements(get(), SCAN_ID, {
+      repo: repoReturning({ ...owned(FULL), calibrationMethod: "paper-edge" }),
+      getUserId: async () => null,
+    });
+    expect((await scanned.json()).typedByHand).toBe(false);
+  });
+
   it("reports the hand the scan stored", async () => {
     const res = await handleScanMeasurements(get(), SCAN_ID, {
       repo: repoReturning(owned(FULL, "left")),

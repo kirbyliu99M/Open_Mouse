@@ -19,6 +19,7 @@ import {
   RESEARCH_GUIDANCE,
   RESEARCH_HINT,
   scoresHiddenNoteOf,
+  SINGLE_COVERAGE_NOTE,
   similarNames,
 } from "../../src/server/passport-mcp/present";
 import { RESULTS_PAGE_COPY } from "../../src/lib/copy/results-page";
@@ -460,10 +461,10 @@ describe("present", () => {
     const SITE = RESULTS_PAGE_COPY["zh-TW"].coverageNotice;
 
     it.each([
-      ["above", SITE.above],
-      ["below", SITE.below],
-      [null, SITE.partial],
-    ] as const)("direction %s", (direction, text) => {
+      ["above", SITE.above, SINGLE_COVERAGE_NOTE.above],
+      ["below", SITE.below, SINGLE_COVERAGE_NOTE.below],
+      [null, SITE.partial, SITE.partial],
+    ] as const)("direction %s", (direction, text, single) => {
       expect(scoresHiddenNoteOf(cov(direction))).toBe(text);
       const f = makeFit({
         results: record.fit.results,
@@ -471,10 +472,19 @@ describe("present", () => {
       });
       expect(buildRecommendation(f, {}, ORIGIN).scoresHiddenNote).toBe(text);
       expect(buildCheckFit(f, "G703", ORIGIN)).toMatchObject({
-        scoresHiddenNote: text,
+        scoresHiddenNote: single,
         band: null,
         alternatives: [],
       });
+    });
+
+    it("check_fit (one mouse) never says 「下面是最接近的幾支」, and otherwise says what the site says", () => {
+      for (const direction of ["above", "below"] as const) {
+        const one = SINGLE_COVERAGE_NOTE[direction];
+        expect(one).not.toContain("下面");
+        // The site's sentence with only the list clause taken out.
+        expect(SITE[direction].replace("下面是最接近的幾支，", "")).toBe(one);
+      }
     });
 
     it("partial mode no longer claims the hand is past every mouse", () => {
