@@ -20,13 +20,16 @@ import {
   caveatLevelOf,
   caveatSentence,
   isCaveatCode,
+  lengthReasonsHidden,
   nearReasonOf,
+  POSITIVE_REASON_CODES,
   reasonsOf,
   shownCaveats,
   type CaveatLevel,
 } from "../../lib/results/caveats";
 import { ENGINE_IS_PROVISIONAL } from "../fit/coefficients";
 import type {
+  FitCoverage,
   FitEntry,
   FitResponse,
   ReasonCode,
@@ -225,13 +228,20 @@ function toInputEntry(
   entry: FitEntry,
   locale: Locale,
   scored: boolean,
+  /** The response's coverage: the shared rule reads it (caveats.ts, 2026-12-15). */
+  coverage: FitCoverage | undefined,
 ): AnalysisInputEntry {
   const bandCopy = copyFor(locale);
-  const shown = shownCaveats(entry);
+  const shown = shownCaveats(entry, coverage);
   const shownSubscores = new Set<Subscore>(shown.map((c) => c.subscore));
   // The near reason's sub-score (caveats.ts): worded by `impactNear`, never a
   // caveat (shownCaveats already leaves it out). candidate, 未拍板 (2026-12-14).
-  const near = nearReasonOf(entry);
+  const near = nearReasonOf(entry, coverage);
+  // Out of the catalogue's length range no surface gives a length reason
+  // (caveats.ts `lengthReasonsHidden`), so a `length_ideal` is not worded as
+  // one here either: its sentence says the length is beyond the catalogue.
+  // candidate, 未拍板 (2026-12-15).
+  const lengthHidden = lengthReasonsHidden(coverage);
   const subscores = Object.fromEntries(
     Object.entries(entry.subscores).map(([key, sub]) => {
       const code = sub.reason.code;
@@ -262,7 +272,11 @@ function toInputEntry(
           impact:
             level && isCaveatCode(code)
               ? caveatSentence({ code, level }, bandCopy)
-              : bandCopy.impact[code],
+              : lengthHidden &&
+                  key === "length" &&
+                  POSITIVE_REASON_CODES.has(code)
+                ? bandCopy.lengthOutOfRange
+                : bandCopy.impact[code],
           ...(caveat ? { caveat } : {}),
           ...(scored ? { params: roundedParams(sub.reason.params) } : {}),
         } satisfies AnalysisInputSubscore,
@@ -288,7 +302,7 @@ function toInputEntry(
           ...(meaning === null ? {} : { bandMeaning: meaning }),
         }),
     caveatOrder: shown.map((c) => c.subscore),
-    strengthOrder: reasonsOf(entry).map((r) => r.subscore),
+    strengthOrder: reasonsOf(entry, coverage).map((r) => r.subscore),
     confidencePercent: Math.round(entry.confidence * 100),
     lowConfidence: isLowConfidence(entry.confidence),
     subscores,
@@ -333,6 +347,6 @@ export function buildAnalysisInput(
     })),
     topPicks: fit.results
       .slice(0, 3)
-      .map((entry) => toInputEntry(entry, locale, scored)),
+      .map((entry) => toInputEntry(entry, locale, scored, fit.coverage)),
   };
 }

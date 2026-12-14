@@ -467,9 +467,17 @@ export function ResultsView({
                 />
               )}
 
-              <WhyList entry={entry} language={language} />
+              <WhyList
+                entry={entry}
+                language={language}
+                coverage={response.coverage}
+              />
               {/* 要注意 / 小提醒: the shared caveat rule (2026-12-14, candidate). */}
-              <CaveatList entry={entry} language={language} />
+              <CaveatList
+                entry={entry}
+                language={language}
+                coverage={response.coverage}
+              />
 
               {/* Cautions about how the scan was made come before any link to a shop. */}
               {/* 「測量數值仍在驗證中。」 is gone (Kirby 2026-10-26: the

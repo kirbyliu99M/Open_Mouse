@@ -30,10 +30,22 @@
  * is always a mild caveat otherwise, so the strong count and `bandMeaning`
  * do not change. Nothing qualifies → no reason (never padded).
  *
+ * Two more rules (2026-12-15, candidate, 未拍板):
+ * - a height near code is skipped when the hump of the same sub-score does
+ *   not match the grip (`humpMismatched`): the column is 「高度與駝峰」, so
+ *   「高度大致相符」 beside a mismatched hump misleads;
+ * - when the hand's length is outside the catalogue for the grip used
+ *   (`lengthReasonsHidden`: `coverage.lengthOutOfRange` with a direction),
+ *   the length sub-score is never a reason, neither `length_ideal` nor a
+ *   near one; the coverage notice already says the length is beyond the
+ *   catalogue. Its caveats stay. Every surface passes the response's
+ *   `coverage` as the second argument, so they stay identical.
+ *
  * Pure and client-safe: relative imports only, and only a type from the copy.
  */
 import {
   SUBSCORES,
+  type FitCoverage,
   type FitEntry,
   type ReasonCode,
   type Subscore,
@@ -106,6 +118,53 @@ export interface Caveat {
 type WithSubscores = Pick<FitEntry, "subscores">;
 /** Sub-scores plus `total`, read only for its band (near reason). */
 type Scored = Pick<FitEntry, "subscores" | "total">;
+/**
+ * What the shared rule reads of the response's `coverage`: absent (v0/v1, or
+ * nothing rankable) means in range. candidate, 未拍板 (2026-12-15).
+ */
+export type ReasonCoverage =
+  Pick<FitCoverage, "lengthOutOfRange" | "direction"> | null | undefined;
+
+/**
+ * True when no surface may give a length reason: the hand's length is outside
+ * the catalogue for the grip USED (`lengthOutOfRange` with direction "above"
+ * or "below"). A partial case (direction null: only another grip in the blend
+ * is clamped) keeps today's rule, because the grip used is not clamped there.
+ * candidate, 未拍板 (2026-12-15).
+ */
+export function lengthReasonsHidden(coverage: ReasonCoverage): boolean {
+  return coverage?.lengthOutOfRange === true && coverage.direction !== null;
+}
+
+/** Near codes about height alone (the height half of `heightHump`). */
+const HEIGHT_NEAR_CODES: ReadonlySet<ReasonCode> = new Set<ReasonCode>([
+  "height_low",
+  "height_high",
+]);
+
+/**
+ * True when the `heightHump` sub-score's hump does NOT match the grip: the
+ * engine's `params.humpLevelsOff` is above 0 (`scoreHeightHump*` in
+ * `src/server/fit/subscores*.ts`). A height code is still possible then (the
+ * code names whichever half scored lower), but a 「高度大致相符」 reason next
+ * to the 「高度與駝峰」 label would hide the mismatch, so it is no near
+ * reason. A hump that is not rated (`humpPlacement` null) has no
+ * `humpLevelsOff`: the sub-score is then height alone and the height sentence
+ * is true, so it stays eligible (the MX Anywhere 3S case). candidate, 未拍板
+ * (2026-12-15).
+ */
+export function humpMismatched(entry: WithSubscores): boolean {
+  const off = entry.subscores.heightHump.reason.params.humpLevelsOff;
+  return typeof off === "number" && off > 0;
+}
+
+/** A row that may never be a reason (either kind) under these rules. */
+function reasonBlocked(
+  row: { subscore: Subscore },
+  coverage: ReasonCoverage,
+): boolean {
+  return row.subscore === "length" && lengthReasonsHidden(coverage);
+}
 
 /**
  * Near-reason size codes, tried first. candidate, 未拍板 (2026-12-14).
@@ -206,10 +265,17 @@ function onePerCode<T extends { code: ReasonCode }>(rows: T[]): T[] {
  * SUBSCORES order; one per code. Neutral codes (`flare_neutral`,
  * `thumb_neutral`, `thumb_rest_unneeded`, …) are neither strengths nor caveats.
  * An internal helper since 2026-12-14: surfaces show `reasonsOf`.
+ * Out of the catalogue's length range (`lengthReasonsHidden`) a
+ * `length_ideal` is no strength (2026-12-15, candidate, 未拍板).
  */
-export function strengthsOf(entry: WithSubscores): Strength[] {
+export function strengthsOf(
+  entry: WithSubscores,
+  coverage?: ReasonCoverage,
+): Strength[] {
   const rows = rowsOf(entry)
-    .filter((r) => POSITIVE_REASON_CODES.has(r.code))
+    .filter(
+      (r) => POSITIVE_REASON_CODES.has(r.code) && !reasonBlocked(r, coverage),
+    )
     .sort(
       (a, b) => b.score - a.score || b.weight - a.weight || a.index - b.index,
     );
@@ -223,18 +289,28 @@ export function strengthsOf(entry: WithSubscores): Strength[] {
  * others; within a tier highest score, heavier weight, SUBSCORES order (the
  * `strengthsOf` tie-break). Does not call `caveatsOf` (that calls this).
  * candidate, 未拍板 (2026-12-14).
+ *
+ * Skipped, so the next eligible code is taken (2026-12-15, candidate,
+ * 未拍板): a height code when the hump mismatches (`humpMismatched`), and the
+ * length sub-score when `lengthReasonsHidden(coverage)`. The gate still reads
+ * `bandOf(total)`; out of range that is the clamped total (D5: kept as is).
  */
 export function nearReasonOf(
   entry: Scored,
+  coverage?: ReasonCoverage,
 ): Extract<Reason, { near: true }> | null {
   const band = bandOf(entry.total);
   if (band === null || !NEAR_BANDS.includes(band)) return null;
-  if (strengthsOf(entry).length > 0) return null;
+  if (strengthsOf(entry, coverage).length > 0) return null;
   const tier = (code: ReasonCode) => (NEAR_SIZE_SET.has(code) ? 0 : 1);
+  const heightBlocked = humpMismatched(entry);
   const best = rowsOf(entry)
     .filter(
       (r): r is Row & { code: NearCode } =>
-        isNearCode(r.code) && r.score >= NEAR_MIN,
+        isNearCode(r.code) &&
+        r.score >= NEAR_MIN &&
+        !reasonBlocked(r, coverage) &&
+        !(heightBlocked && HEIGHT_NEAR_CODES.has(r.code)),
     )
     .sort(
       (a, b) =>
@@ -249,14 +325,15 @@ export function nearReasonOf(
 /**
  * What 「為什麼是這支」 lists, on every surface: the strengths
  * (`near: false`), or when there are none the one near reason, or nothing.
- * candidate, 未拍板 (2026-12-14).
+ * candidate, 未拍板 (2026-12-14). `coverage` is the response's
+ * (`FitResponse.coverage`); every surface passes it (2026-12-15).
  */
-export function reasonsOf(entry: Scored): Reason[] {
-  const strengths = strengthsOf(entry);
+export function reasonsOf(entry: Scored, coverage?: ReasonCoverage): Reason[] {
+  const strengths = strengthsOf(entry, coverage);
   if (strengths.length > 0) {
     return strengths.map((s) => ({ ...s, near: false as const }));
   }
-  const near = nearReasonOf(entry);
+  const near = nearReasonOf(entry, coverage);
   return near ? [near] : [];
 }
 
@@ -270,10 +347,11 @@ export function reasonSentence(r: Reason, copy: FitBandCopy): string {
  * within a level, larger deficit = weight × (100 − score) first, then heavier
  * weight, then SUBSCORES order; one per code (the first kept). Uncapped.
  * The near reason's sub-score is left out (2026-12-14, candidate, 未拍板): a
- * dimension is a reason or a caveat, never both.
+ * dimension is a reason or a caveat, never both. `coverage` only changes
+ * which sub-score is the near reason; the caveats themselves do not read it.
  */
-export function caveatsOf(entry: Scored): Caveat[] {
-  const nearSubscore = nearReasonOf(entry)?.subscore;
+export function caveatsOf(entry: Scored, coverage?: ReasonCoverage): Caveat[] {
+  const nearSubscore = nearReasonOf(entry, coverage)?.subscore;
   const rows = rowsOf(entry)
     .filter((r) => isCaveatCode(r.code) && r.subscore !== nearSubscore)
     .map((r) => ({
@@ -295,9 +373,12 @@ export function caveatsOf(entry: Scored): Caveat[] {
   }));
 }
 
-/** What every surface shows: `caveatsOf(entry)` (near reason already out) cut to `CAVEAT_MAX`. */
-export function shownCaveats(entry: Scored): Caveat[] {
-  return caveatsOf(entry).slice(0, CAVEAT_MAX);
+/** What every surface shows: `caveatsOf(entry, coverage)` (near reason already out) cut to `CAVEAT_MAX`. */
+export function shownCaveats(
+  entry: Scored,
+  coverage?: ReasonCoverage,
+): Caveat[] {
+  return caveatsOf(entry, coverage).slice(0, CAVEAT_MAX);
 }
 
 /** The sentence for one caveat: `impactMild[code]` for a mild one, `impact[code]` for a strong one. */

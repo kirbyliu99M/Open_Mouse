@@ -49,6 +49,14 @@ export interface FitBandCopy {
   goodMeaningNoCaveat: string;
   /** Labels of the two caveat levels: results-page headings, connector card tags. 2026-12-14, candidate (未拍板). */
   caveatLabel: Record<CaveatLevel, string>;
+  /**
+   * The length sub-score's sentence in the written analysis's input when the
+   * hand's length is outside the catalogue for the grip used
+   * (`lengthReasonsHidden` in `src/lib/results/caveats.ts`) and the engine's
+   * code is `length_ideal`: no surface calls the length right then.
+   * candidate, 未拍板 (2026-12-15).
+   */
+  lengthOutOfRange: string;
   /** One caveat that goes with any band: it is an estimate, still being tuned. */
   provisional: string;
 }
@@ -117,7 +125,8 @@ export const zhTW: FitBandCopy = {
     weight_lighter: "比你選的重量範圍略輕一點，大多不影響。",
   },
   // candidate, 未拍板 (2026-12-14): near reasons (caveats.ts nearReasonOf).
-  // The height ones say 「高度與駝峰」: the sub-score covers both.
+  // The height ones name height only, never the hump (see below); a height
+  // near reason is skipped when the hump mismatches (2026-12-15).
   // thumb_neutral is the same as `impact.thumb_neutral` on purpose.
   impactNear: {
     length_short: "長度和你的手大致相符。",
@@ -139,6 +148,8 @@ export const zhTW: FitBandCopy = {
   goodMeaningNoCaveat: "大致吻合。",
   // 2026-12-14, candidate (未拍板).
   caveatLabel: { strong: "要注意", mild: "小提醒" },
+  // candidate, 未拍板 (2026-12-15).
+  lengthOutOfRange: "你需要的長度超出目錄範圍。",
   provisional: "依你的手部尺寸估算，計算方式仍在調整，僅供參考。",
 };
 
@@ -244,6 +255,8 @@ export const en: FitBandCopy = {
   goodMeaningNoCaveat: "Mostly lines up.",
   // 2026-12-14, candidate (未拍板).
   caveatLabel: { strong: "Watch out for", mild: "Small notes" },
+  // candidate, 未拍板 (2026-12-15).
+  lengthOutOfRange: "The length you need is outside the catalogue's range.",
   provisional:
     "An estimate from your hand size; the method is still being tuned, so treat it as a guide.",
 };

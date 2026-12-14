@@ -47,6 +47,8 @@ function allStrings(copy: FitBandCopy): [string, string][] {
       `caveatLabel.${level}`,
       copy.caveatLabel[level],
     ]),
+    // 2026-12-15 (out-of-range length, candidate, 未拍板).
+    ["lengthOutOfRange", copy.lengthOutOfRange],
     ["provisional", copy.provisional],
   ];
 }
@@ -95,6 +97,7 @@ describe("fit-band copy — keys", () => {
       "impact",
       "impactMild",
       "impactNear",
+      "lengthOutOfRange",
       "provisional",
     ];
     expect(Object.keys(zhTW).sort()).toEqual(keys);
@@ -176,7 +179,7 @@ describe("fit-band copy — keys", () => {
 describe.each(LANGUAGES)("fit-band copy — %s", (_name, copy) => {
   const strings = allStrings(copy);
 
-  it("counts every string it should (4 bands x 2, 23 codes, 11 mild, 10 near, 1 no-caveat meaning, 2 labels, 1 caveat)", () => {
+  it("counts every string it should (4 bands x 2, 23 codes, 11 mild, 10 near, 1 no-caveat meaning, 2 labels, 1 out-of-range length, 1 caveat)", () => {
     expect(strings).toHaveLength(
       FIT_BANDS.length * 2 +
         REASON_CODES.length +
@@ -184,9 +187,10 @@ describe.each(LANGUAGES)("fit-band copy — %s", (_name, copy) => {
         NEAR_CODES.length +
         1 +
         CAVEAT_LEVELS.length +
+        1 +
         1,
     );
-    expect(strings).toHaveLength(56);
+    expect(strings).toHaveLength(57);
     expect(REASON_CODES).toHaveLength(23);
   });
 

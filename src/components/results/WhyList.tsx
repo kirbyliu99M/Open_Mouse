@@ -1,4 +1,4 @@
-import type { FitEntry } from "@/lib/contracts/fit";
+import type { FitCoverage, FitEntry } from "@/lib/contracts/fit";
 import { en as enBands, zhTW as zhBands } from "@/lib/copy/fit-bands";
 import { RESULTS_PAGE_COPY } from "@/lib/copy/results-page";
 import type { Locale } from "@/lib/contracts/locale";
@@ -23,16 +23,20 @@ export const WHY_MAX = 3;
  * (2026-12-14, candidate, 未拍板). A caveat never appears here: it goes to
  * `CaveatList`, which leaves the near reason's sub-score out. Deterministic:
  * it never calls the written analysis, so it is the same on every page. No
- * numbers of its own.
+ * numbers of its own. `coverage` is the response's (`FitResponse.coverage`):
+ * out of the catalogue's length range no length reason is listed (2026-12-15,
+ * candidate, 未拍板), the same call the connector and the analysis make.
  */
 export function WhyList({
   entry,
   language,
+  coverage,
 }: {
   entry: FitEntry;
   language: Locale;
+  coverage?: FitCoverage;
 }) {
-  const reasons = reasonsOf(entry).slice(0, WHY_MAX);
+  const reasons = reasonsOf(entry, coverage).slice(0, WHY_MAX);
   if (reasons.length === 0) return null;
   const copy = RESULTS_PAGE_COPY[language];
   return (
@@ -60,16 +64,19 @@ export function WhyList({
  * 「要注意」 then 「小提醒」: the caveats of the shared rule
  * (`src/lib/results/caveats.ts`), the same list and sentences as the
  * connector's watchOut. Reuses the why list's styles; no new visual language.
- * 2026-12-14, candidate (未拍板).
+ * 2026-12-14, candidate (未拍板). Takes the same `coverage` as `WhyList`, so
+ * the near reason it leaves out is the one `WhyList` shows (2026-12-15).
  */
 export function CaveatList({
   entry,
   language,
+  coverage,
 }: {
   entry: FitEntry;
   language: Locale;
+  coverage?: FitCoverage;
 }) {
-  const caveats = shownCaveats(entry);
+  const caveats = shownCaveats(entry, coverage);
   if (caveats.length === 0) return null;
   const copy = RESULTS_PAGE_COPY[language];
   const bands = BAND_COPY[language];

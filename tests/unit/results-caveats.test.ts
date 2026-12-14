@@ -21,6 +21,8 @@ import {
   caveatLevelOf,
   caveatSentence,
   caveatsOf,
+  humpMismatched,
+  lengthReasonsHidden,
   nearReasonOf,
   reasonSentence,
   reasonsOf,
@@ -43,6 +45,7 @@ import {
   X2F_160_70_V1_MILD_ONLY,
   caveatEntry,
   sub,
+  type Sub,
 } from "./fixtures/caveat-entries";
 
 const graded = (e: Parameters<typeof caveatsOf>[0]) =>
@@ -551,5 +554,196 @@ describe("near reason (candidate, 未拍板 2026-12-14)", () => {
     for (const code of NEAR_CODES) {
       expect(POSITIVE_REASON_CODES.has(code)).toBe(false);
     }
+  });
+});
+
+/** A sub-score with engine params (the fixture `sub` has none). */
+const withParams = (s: Sub, params: Record<string, number>): Sub => ({
+  ...s,
+  reason: { ...s.reason, params },
+});
+
+// 2026-12-15, candidate (未拍板): the heightHump column is 「高度與駝峰」, so
+// 「高度大致相符」 beside a hump that does not match the grip misleads.
+describe("height near reason vs hump (candidate, 未拍板 2026-12-15)", () => {
+  const reasons = (e: Parameters<typeof reasonsOf>[0]) =>
+    reasonsOf(e).map((r) => [r.subscore, r.code, r.near]);
+  const entry = (params: Record<string, number>) =>
+    caveatEntry(
+      {
+        gripWidth: sub(75, 0.25, "width_narrow"),
+        heightHump: withParams(sub(80, 0.2, "height_high"), params),
+      },
+      80,
+    );
+
+  it("reads the mismatch off params.humpLevelsOff; an unrated hump is not a mismatch", () => {
+    expect(humpMismatched(entry({ humpLevelsOff: 1 }))).toBe(true);
+    expect(humpMismatched(entry({ humpLevelsOff: 2 }))).toBe(true);
+    expect(humpMismatched(entry({ humpLevelsOff: 0 }))).toBe(false);
+    // humpPlacement null: the engine sends deltaMm and targetMm only.
+    expect(humpMismatched(entry({ deltaMm: 3, targetMm: 40 }))).toBe(false);
+    expect(humpMismatched(entry({}))).toBe(false);
+  });
+
+  it("skips a height code when the hump mismatches and takes the next eligible code", () => {
+    expect(reasons(entry({ humpLevelsOff: 1 }))).toEqual([
+      ["gripWidth", "width_narrow", true],
+    ]);
+    // The height sub-score stays a (mild) caveat, worded as one.
+    expect(graded(entry({ humpLevelsOff: 1 }))).toContainEqual([
+      "heightHump",
+      "mild",
+    ]);
+  });
+
+  it("keeps the height code when the hump matches or is not rated", () => {
+    const cases: Record<string, number>[] = [
+      { humpLevelsOff: 0 },
+      { deltaMm: 3, targetMm: 40 },
+    ];
+    for (const params of cases) {
+      expect(reasons(entry(params))).toEqual([
+        ["heightHump", "height_high", true],
+      ]);
+      expect(graded(entry(params))).toContainEqual(["gripWidth", "mild"]);
+    }
+  });
+
+  it("gives no reason when height was the only eligible code (never padded)", () => {
+    const e = caveatEntry(
+      {
+        length: sub(50, 0.3, "length_long"),
+        heightHump: withParams(sub(85, 0.2, "height_low"), {
+          humpLevelsOff: 1,
+        }),
+      },
+      72,
+    );
+    expect(reasonsOf(e)).toEqual([]);
+    expect(graded(e)).toEqual([
+      ["length", "strong"],
+      ["heightHump", "mild"],
+    ]);
+  });
+
+  it("does not touch the other near codes or the positive codes", () => {
+    const e = caveatEntry(
+      {
+        gripWidth: sub(75, 0.25, "width_narrow"),
+        heightHump: withParams(sub(80, 0.2, "hump_mismatch_grip"), {
+          humpLevelsOff: 1,
+        }),
+        frontFlare: sub(80, 0.1, "flare_neutral"),
+      },
+      80,
+    );
+    expect(reasons(e)).toEqual([["gripWidth", "width_narrow", true]]);
+    const positive = caveatEntry({
+      heightHump: withParams(sub(90, 0.2, "height_ideal"), {
+        humpLevelsOff: 0,
+      }),
+    });
+    expect(reasons(positive)).toEqual([["heightHump", "height_ideal", false]]);
+  });
+});
+
+// 2026-12-15, candidate (未拍板): out of the catalogue's length range for the
+// grip used, the coverage notice already says the length is beyond the
+// catalogue, so no surface gives a length reason. Caveats stay.
+describe("length reasons out of the catalogue's range (candidate, 未拍板 2026-12-15)", () => {
+  const ABOVE = { lengthOutOfRange: true, direction: "above" } as const;
+  const BELOW = { lengthOutOfRange: true, direction: "below" } as const;
+  const PARTIAL = { lengthOutOfRange: true, direction: null } as const;
+  const IN_RANGE = { lengthOutOfRange: false, direction: null } as const;
+  type Cov = Parameters<typeof reasonsOf>[1];
+  const reasons = (e: Parameters<typeof reasonsOf>[0], c: Cov) =>
+    reasonsOf(e, c).map((r) => [r.subscore, r.code, r.near]);
+  const gradedIn = (e: Parameters<typeof caveatsOf>[0], c: Cov) =>
+    caveatsOf(e, c).map((x) => [x.subscore, x.level]);
+
+  it("hides length reasons only with a direction", () => {
+    expect(lengthReasonsHidden(ABOVE)).toBe(true);
+    expect(lengthReasonsHidden(BELOW)).toBe(true);
+    expect(lengthReasonsHidden(PARTIAL)).toBe(false);
+    expect(lengthReasonsHidden(IN_RANGE)).toBe(false);
+    expect(lengthReasonsHidden(undefined)).toBe(false);
+    expect(lengthReasonsHidden(null)).toBe(false);
+  });
+
+  it("drops length_ideal from the strengths; the other strengths stay", () => {
+    const e = caveatEntry({
+      length: sub(95, 0.3, "length_ideal"),
+      gripWidth: sub(90, 0.25, "width_ideal"),
+    });
+    for (const c of [ABOVE, BELOW]) {
+      expect(reasons(e, c)).toEqual([["gripWidth", "width_ideal", false]]);
+      expect(strengthsOf(e, c).map((x) => x.subscore)).toEqual(["gripWidth"]);
+    }
+    for (const c of [PARTIAL, IN_RANGE, undefined]) {
+      expect(reasons(e, c)).toEqual([
+        ["length", "length_ideal", false],
+        ["gripWidth", "width_ideal", false],
+      ]);
+    }
+  });
+
+  it("with length_ideal the only strength, falls to the near reason of another sub-score", () => {
+    const e = caveatEntry(
+      {
+        length: sub(95, 0.3, "length_ideal"),
+        gripWidth: sub(80, 0.25, "width_narrow"),
+      },
+      80,
+    );
+    expect(reasons(e, ABOVE)).toEqual([["gripWidth", "width_narrow", true]]);
+    expect(gradedIn(e, ABOVE)).toEqual([]);
+    expect(reasons(e, PARTIAL)).toEqual([["length", "length_ideal", false]]);
+    expect(gradedIn(e, PARTIAL)).toEqual([["gripWidth", "mild"]]);
+  });
+
+  it("never takes length as the near reason; the length caveat stays", () => {
+    const e = caveatEntry(
+      {
+        length: sub(85, 0.3, "length_long"),
+        gripWidth: sub(75, 0.25, "width_narrow"),
+      },
+      80,
+    );
+    expect(reasons(e, undefined)).toEqual([["length", "length_long", true]]);
+    expect(reasons(e, PARTIAL)).toEqual([["length", "length_long", true]]);
+    for (const c of [ABOVE, BELOW]) {
+      expect(reasons(e, c)).toEqual([["gripWidth", "width_narrow", true]]);
+      expect(gradedIn(e, c)).toEqual([["length", "mild"]]);
+      expect(shownCaveats(e, c).map((x) => x.code)).toEqual(["length_long"]);
+    }
+  });
+
+  it("gives no reason when length was the only one (never padded)", () => {
+    const only = caveatEntry({ length: sub(95, 0.3, "length_ideal") }, 85);
+    expect(reasonsOf(only, ABOVE)).toEqual([]);
+    const near = caveatEntry(
+      {
+        length: sub(80, 0.3, "length_short"),
+        gripWidth: sub(50, 0.25, "width_wide"),
+      },
+      75,
+    );
+    expect(reasonsOf(near, BELOW)).toEqual([]);
+    expect(gradedIn(near, BELOW)).toEqual([
+      ["gripWidth", "strong"],
+      ["length", "mild"],
+    ]);
+  });
+
+  it("strong length caveats are the same with or without the rule", () => {
+    const e = caveatEntry(
+      {
+        length: sub(40, 0.3, "length_long"),
+        gripWidth: sub(90, 0.25, "width_ideal"),
+      },
+      75,
+    );
+    expect(gradedIn(e, ABOVE)).toEqual(gradedIn(e, undefined));
   });
 });

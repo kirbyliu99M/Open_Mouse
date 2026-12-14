@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { CaveatList, WhyList } from "../../src/components/results/WhyList";
-import type { FitEntry } from "../../src/lib/contracts/fit";
+import type { FitCoverage, FitEntry } from "../../src/lib/contracts/fit";
 import type { Locale } from "../../src/lib/contracts/locale";
 import { en, zhTW } from "../../src/lib/copy/fit-bands";
 import { CAVEAT_CODES } from "../../src/lib/results/caveats";
@@ -59,6 +59,51 @@ describe("WhyList", () => {
     expect(sentences(whyHtml(g4))).toEqual([zhTW.impactNear.length_long]);
     expect(caveatHtml(g4)).not.toContain('data-subscore="length"');
     expect(caveatHtml(g4)).not.toContain(zhTW.impactMild.length_long);
+  });
+
+  // 2026-12-15, candidate (未拍板): the same out-of-range length rule as the
+  // connector and the analysis (caveats.ts `lengthReasonsHidden`).
+  it("out of the catalogue's length range: no length reason; the length caveat moves to CaveatList", () => {
+    const above: FitCoverage = {
+      lengthOutOfRange: true,
+      direction: "above",
+      usedGripLengthTargetMm: 150.2,
+      catalogueLengthRangeMm: [70.4, 138.4],
+    };
+    const g4 = REPRODUCTIONS.G4_174_70_V3_PALM;
+    const why = renderToStaticMarkup(
+      createElement(WhyList, { entry: g4, language: "zh-TW", coverage: above }),
+    );
+    expect(why).not.toContain('data-subscore="length"');
+    const caveats = renderToStaticMarkup(
+      createElement(CaveatList, {
+        entry: g4,
+        language: "zh-TW",
+        coverage: above,
+      }),
+    );
+    // The connector names the same things (present.ts reads the same rule).
+    const card = presentEntry(g4, above, {
+      site: "https://example.test",
+      asset: "https://example.test",
+    });
+    expect(sentences(why)).toEqual(card.why);
+    expect(sentences(caveats)).toEqual(card.watchOut);
+    const ideal = caveatEntry({
+      length: sub(95, 0.3, "length_ideal"),
+      gripWidth: sub(90, 0.25, "width_ideal"),
+    });
+    expect(
+      sentences(
+        renderToStaticMarkup(
+          createElement(WhyList, {
+            entry: ideal,
+            language: "zh-TW",
+            coverage: above,
+          }),
+        ),
+      ),
+    ).toEqual([zhTW.impact.width_ideal]);
   });
 
   it("shows nothing when no reason works in the mouse's favour", () => {
@@ -123,7 +168,7 @@ describe("connector and results page say the same thing", () => {
   it.each(Object.entries(REPRODUCTIONS))(
     "%s: the same watch-outs and the first two reasons",
     (_name, entry) => {
-      const p = presentEntry(entry, false, origins);
+      const p = presentEntry(entry, undefined, origins);
       expect(p.watchOut).toEqual(sentences(caveatHtml(entry)));
       expect(p.why).toEqual(sentences(whyHtml(entry)).slice(0, 2));
     },

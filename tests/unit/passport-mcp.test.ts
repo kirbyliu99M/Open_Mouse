@@ -40,7 +40,11 @@ import {
 } from "../../src/server/passport-mcp/card/card-html";
 import { SITE_URL } from "../../src/lib/site";
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
-import type { FitEntry, ReasonCode } from "../../src/lib/contracts/fit";
+import type {
+  FitCoverage,
+  FitEntry,
+  ReasonCode,
+} from "../../src/lib/contracts/fit";
 import { zhTW as BANDS } from "../../src/lib/copy/fit-bands";
 import {
   FANTECH_ARIA_E_165_76_V1,
@@ -570,7 +574,7 @@ describe("watch-outs and the band sentence (caveats.ts, 2026-12-14)", () => {
       },
       59,
     );
-    const p = presentEntry(e, false, origins);
+    const p = presentEntry(e, undefined, origins);
     expect(p.watchOut).toEqual([
       BANDS.impact.length_long,
       BANDS.impact.height_high,
@@ -594,7 +598,7 @@ describe("watch-outs and the band sentence (caveats.ts, 2026-12-14)", () => {
       },
       92,
     );
-    const p = presentEntry(e, false, origins);
+    const p = presentEntry(e, undefined, origins);
     expect(p.watchOut[0]).toBe(BANDS.impactMild.length_long);
     expect(p.watchOutLevels[0]).toBe("mild");
     expect(p.watchOutLevels).not.toContain("strong");
@@ -606,7 +610,7 @@ describe("watch-outs and the band sentence (caveats.ts, 2026-12-14)", () => {
 
   it("keeps the full sentence for a dimension that is clearly off", () => {
     const e = caveatEntry({ length: sub(50, 0.3, "length_long") }, 75);
-    const p = presentEntry(e, false, origins);
+    const p = presentEntry(e, undefined, origins);
     expect(p.watchOut).toEqual([BANDS.impact.length_long]);
     expect(p.watchOutLevels).toEqual(["strong"]);
   });
@@ -635,7 +639,7 @@ describe("watch-outs and the band sentence (caveats.ts, 2026-12-14)", () => {
           ),
           total,
         );
-        const p = presentEntry(e, false, origins);
+        const p = presentEntry(e, undefined, origins);
         expect(p.bandKey).toBe(band);
         expect(p.watchOut).toHaveLength(n);
         if (p.meaning !== null && claims.has(p.meaning)) {
@@ -655,11 +659,11 @@ describe("watch-outs and the band sentence (caveats.ts, 2026-12-14)", () => {
   });
 
   it("small notes only: no fair sentence, and good says only 大致吻合 (review 2026-12-14)", () => {
-    const fair = presentEntry(MM720_160_82_V3_MILD_ONLY, false, origins);
+    const fair = presentEntry(MM720_160_82_V3_MILD_ONLY, undefined, origins);
     expect(fair.bandKey).toBe("fair");
     expect(fair.watchOutLevels).toEqual(["mild", "mild", "mild"]);
     expect(fair.meaning).toBeNull();
-    const good = presentEntry(X2F_160_70_V1_MILD_ONLY, false, origins);
+    const good = presentEntry(X2F_160_70_V1_MILD_ONLY, undefined, origins);
     expect(good.bandKey).toBe("good");
     expect(good.watchOutLevels.length).toBeGreaterThan(0);
     expect(good.watchOutLevels).not.toContain("strong");
@@ -669,7 +673,7 @@ describe("watch-outs and the band sentence (caveats.ts, 2026-12-14)", () => {
   it("a good mouse with no ideal dimension still gets one reason, worded as roughly matching, never ideal", () => {
     // candidate, 未拍板 (2026-12-14): Kirby's connector test (G4 and another
     // 適合你 mouse came back with no reason).
-    const fantech = presentEntry(FANTECH_ARIA_E_165_76_V1, false, origins);
+    const fantech = presentEntry(FANTECH_ARIA_E_165_76_V1, undefined, origins);
     expect(fantech.bandKey).toBe("good");
     expect(fantech.why).toEqual([BANDS.impactNear.width_narrow]);
     expect(fantech.whyKeys).toEqual(["握寬"]);
@@ -684,7 +688,7 @@ describe("watch-outs and the band sentence (caveats.ts, 2026-12-14)", () => {
     expect(fantech.why).not.toContain(BANDS.impact.width_ideal);
     expect(numbersIn(fantech)).toEqual([]);
 
-    const g4 = presentEntry(G4_174_70_V3_PALM, false, origins);
+    const g4 = presentEntry(G4_174_70_V3_PALM, undefined, origins);
     expect(g4.why).toEqual([BANDS.impactNear.length_long]);
     expect(g4.whyKeys).toEqual(["長度"]);
     expect(g4.watchOut).toEqual([
@@ -696,6 +700,41 @@ describe("watch-outs and the band sentence (caveats.ts, 2026-12-14)", () => {
     expect(g4.watchOutLevels).toEqual(["strong", "mild", "mild"]);
     expect(g4.why).not.toContain(BANDS.impact.length_ideal);
     expect(numbersIn(g4)).toEqual([]);
+  });
+
+  // 2026-12-15, candidate (未拍板): out of the catalogue's length range the
+  // card says no length reason; the coverage note says the length is beyond
+  // the catalogue. The same rule as the results page (caveats.ts).
+  it("out of the catalogue's length range: no length reason, the length caveat stays, no band", () => {
+    const above: FitCoverage = {
+      lengthOutOfRange: true,
+      direction: "above",
+      usedGripLengthTargetMm: 150.2,
+      catalogueLengthRangeMm: [70.4, 138.4],
+    };
+    const g4 = presentEntry(G4_174_70_V3_PALM, above, origins);
+    expect(g4.whyKeys).not.toContain("長度");
+    expect(g4.why).not.toContain(BANDS.impactNear.length_long);
+    expect(g4.watchOutKeys).toContain("長度");
+    expect(g4.band).toBeNull();
+    expect(g4.bandKey).toBeNull();
+    const ideal = caveatEntry(
+      {
+        length: sub(95, 0.3, "length_ideal"),
+        gripWidth: sub(90, 0.25, "width_ideal"),
+      },
+      90,
+    );
+    const hidden = presentEntry(ideal, above, origins);
+    expect(hidden.why).toEqual([BANDS.impact.width_ideal]);
+    expect(hidden.whyKeys).toEqual(["握寬"]);
+    // Partial (the grip used is not clamped): today's reasons, still no band.
+    const partial = presentEntry(ideal, { ...above, direction: null }, origins);
+    expect(partial.why).toEqual([
+      BANDS.impact.length_ideal,
+      BANDS.impact.width_ideal,
+    ]);
+    expect(partial.bandKey).toBeNull();
   });
 });
 

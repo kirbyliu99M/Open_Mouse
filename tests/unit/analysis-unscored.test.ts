@@ -112,6 +112,41 @@ describe("analysis input, hand outside the catalogue's range", () => {
   });
 });
 
+// 2026-12-15, candidate (未拍板): the shared rule (caveats.ts) gives no length
+// reason while the hand's length is outside the catalogue for the grip used,
+// so the analysis does not get one either: the fixture's top pick has
+// `length_ideal`.
+describe("analysis input, no length reason out of range (candidate, 未拍板 2026-12-15)", () => {
+  it.each([
+    ["en", enBands],
+    ["zh-TW", zhBands],
+  ] as const)(
+    "words length_ideal as beyond the catalogue (%s)",
+    (locale, copy) => {
+      const top = buildAnalysisInput(OUT, M, locale).topPicks[0]!;
+      expect(top.subscores.length.impact).toBe(copy.lengthOutOfRange);
+      expect(top.strengthOrder).not.toContain("length");
+      expect(top.strengthOrder.length).toBeGreaterThan(0);
+      const fallback = buildFallbackOutput(buildAnalysisInput(OUT, M, locale));
+      expect(fallback.whyTopPick).not.toContain(copy.impact.length_ideal);
+      // In range nothing changes.
+      const inRange = buildAnalysisInput(IN, M, locale).topPicks[0]!;
+      expect(inRange.subscores.length.impact).toBe(copy.impact.length_ideal);
+      expect(inRange.strengthOrder).toContain("length");
+    },
+  );
+
+  it("partial (no direction): the length reason stays, as before", () => {
+    const partial: FitResponse = {
+      ...OUT,
+      coverage: { ...OUT.coverage!, direction: null },
+    };
+    const top = buildAnalysisInput(partial, M, "en").topPicks[0]!;
+    expect(top.subscores.length.impact).toBe(enBands.impact.length_ideal);
+    expect(top.strengthOrder).toContain("length");
+  });
+});
+
 describe("the unscored prompt", () => {
   it.each(["en", "zh-TW"] as const)(
     "shows the model no total, band or meaning and tells it there is no grade (%s)",

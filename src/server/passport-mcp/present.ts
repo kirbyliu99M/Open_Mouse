@@ -30,6 +30,7 @@
  */
 import mouseMediaFile from "../../data/mouse-media.json";
 import type {
+  FitCoverage,
   FitEntry,
   FitResponse,
   GripStyle,
@@ -211,7 +212,12 @@ const CONNECTIVITY_ZH = { wireless: "無線", wired: "有線" } as const;
 
 export function presentEntry(
   entry: FitEntry,
-  scoresHidden: boolean,
+  /**
+   * The response's `coverage`. Out of the catalogue's length range no score
+   * or band is shown, and (with a direction) no length reason either, the
+   * results page's own call (caveats.ts; 2026-12-15, candidate, 未拍板).
+   */
+  coverage: FitCoverage | undefined,
   origins: Origins,
   /** Show the shell member with this connectivity, when the main one is not. */
   want?: "wired" | "wireless",
@@ -234,8 +240,9 @@ export function presentEntry(
   // score, or the one near reason), the caveats strong then mild, worst
   // first, at most three. Scores only order and grade here; none leaves this
   // function.
-  const why = reasonsOf(entry).slice(0, WHY_MAX);
-  const caveats = shownCaveats(entry);
+  const scoresHidden = coverage?.lengthOutOfRange === true;
+  const why = reasonsOf(entry, coverage).slice(0, WHY_MAX);
+  const caveats = shownCaveats(entry, coverage);
   return {
     name: displayName(entry.mouse.brand, shown.model),
     ...bandWords(entry, scoresHidden, caveats),
@@ -293,7 +300,7 @@ export function buildRecommendation(
   const items = fit.results
     .filter((e) => matchesFilters(e, opts))
     .slice(0, limit)
-    .map((e) => presentEntry(e, scoresHidden, origins, opts.connectivity));
+    .map((e) => presentEntry(e, fit.coverage, origins, opts.connectivity));
   const handType = handTypeLabelZh(fit);
   return {
     handType,
@@ -552,7 +559,7 @@ export function buildCheckFit(
     };
   }
   const entry = hit.entry as FitEntry;
-  const shown = presentEntry(entry, scoresHidden, {
+  const shown = presentEntry(entry, fit.coverage, {
     site: siteOrigin,
     asset: assetOrigin,
   });
