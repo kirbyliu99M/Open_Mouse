@@ -374,8 +374,8 @@ describe("analyse(), unscored: no new numerals, ever", () => {
 });
 
 describe("the cache key, unscored", () => {
-  it("is on version 11 and differs from the scored key of the same scan", () => {
-    expect(ANALYSIS_PROMPT_VERSION).toBe(12);
+  it("is on version 13 and differs from the scored key of the same scan", () => {
+    expect(ANALYSIS_PROMPT_VERSION).toBe(13);
     for (const locale of ["en", "zh-TW"] as const) {
       expect(computeCacheKey(OUT, M, locale)).not.toBe(
         computeCacheKey(IN, M, locale),

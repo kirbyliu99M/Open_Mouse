@@ -12,7 +12,9 @@ import {
   stringTokens,
 } from "../../src/server/analysis/numerals";
 import { findMedicalClaimTerm } from "../../src/server/analysis/medicalClaims";
+import { en, zhTW } from "../../src/lib/copy/fit-bands";
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
+import { FANTECH_ARIA_E_165_76_V1 } from "./fixtures/caveat-entries";
 
 const inputWith = (fit = makeFit()) =>
   buildAnalysisInput(fit, makeMeasurements(), "en");
@@ -187,6 +189,32 @@ describe("buildFallbackOutput", () => {
       "Size and grip line up closely, so everyday use should feel comfortable.",
     );
     await expectAcceptedByModelChecks(input);
+  });
+
+  it("a good top pick with no ideal dimension leads with its near reason, and that dimension is no tradeoff (candidate, 未拍板 2026-12-14)", async () => {
+    const fit = makeFit({ excluded: [], results: [FANTECH_ARIA_E_165_76_V1] });
+    const enInput = buildAnalysisInput(fit, makeMeasurements(), "en");
+    const enOut = buildFallbackOutput(enInput);
+    expect(enOut.whyTopPick).toBe(
+      [en.bands.good.meaning, en.impactNear.width_narrow].join(" "),
+    );
+    expect(enOut.tradeoffs).toEqual([
+      en.impact.height_high,
+      en.impactMild.length_long,
+      en.impactMild.thumb_rest_missing,
+    ]);
+    await expectAcceptedByModelChecks(enInput);
+
+    const zhInput = buildAnalysisInput(fit, makeMeasurements(), "zh-TW");
+    const zhOut = buildFallbackOutput(zhInput);
+    expect(zhOut.whyTopPick).toBe(
+      zhTW.bands.good.meaning + zhTW.impactNear.width_narrow,
+    );
+    expect(zhOut.tradeoffs).toEqual([
+      zhTW.impact.height_high,
+      zhTW.impactMild.length_long,
+      zhTW.impactMild.thumb_rest_missing,
+    ]);
   });
 
   it("gives the same band meaning when the grip style was stated", async () => {

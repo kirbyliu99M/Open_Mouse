@@ -20,8 +20,9 @@ import {
   caveatLevelOf,
   caveatSentence,
   isCaveatCode,
+  nearReasonOf,
+  reasonsOf,
   shownCaveats,
-  strengthsOf,
   type CaveatLevel,
 } from "../../lib/results/caveats";
 import { ENGINE_IS_PROVISIONAL } from "../fit/coefficients";
@@ -50,7 +51,10 @@ export interface AnalysisInputSubscore {
    * What the reason means for how the mouse feels in use, from the fit-band
    * copy (candidate wording, 未拍板), in the prose's language; carries no
    * digit, so it adds no numeral to what the model may repeat. For a mild
-   * caveat it is the softer `impactMild` sentence.
+   * caveat it is the softer `impactMild` sentence. For the near reason of a
+   * good / very good pick with no positive code (`nearReasonOf` in
+   * `src/lib/results/caveats.ts`) it is the `impactNear` sentence, and that
+   * sub-score carries no `caveat` (2026-12-14, candidate, 未拍板).
    */
   impact: string;
   /**
@@ -99,10 +103,10 @@ export interface AnalysisInputEntry {
    */
   caveatOrder: Subscore[];
   /**
-   * The sub-scores of the entry's strengths in the shared order
-   * (`strengthsOf`: the results page's 為什麼是這支 and the connector's `why`
-   * read the same list): the fallback's positives. Review 2026-12-14,
-   * candidate (未拍板).
+   * The sub-scores of the entry's reasons in the shared order (`reasonsOf`:
+   * the strengths, or the one near reason; the results page's 為什麼是這支
+   * and the connector's `why` read the same list): the fallback's positives.
+   * Review 2026-12-14, near reason 2026-12-14; candidate (未拍板).
    */
   strengthOrder: Subscore[];
   confidencePercent: number;
@@ -225,9 +229,23 @@ function toInputEntry(
   const bandCopy = copyFor(locale);
   const shown = shownCaveats(entry);
   const shownSubscores = new Set<Subscore>(shown.map((c) => c.subscore));
+  // The near reason's sub-score (caveats.ts): worded by `impactNear`, never a
+  // caveat (shownCaveats already leaves it out). candidate, 未拍板 (2026-12-14).
+  const near = nearReasonOf(entry);
   const subscores = Object.fromEntries(
     Object.entries(entry.subscores).map(([key, sub]) => {
       const code = sub.reason.code;
+      if (near !== null && key === near.subscore) {
+        return [
+          key,
+          {
+            ...(scored ? { score: sub.score, band: bandOf(sub.score) } : {}),
+            reasonCode: code,
+            impact: bandCopy.impactNear[near.code],
+            ...(scored ? { params: roundedParams(sub.reason.params) } : {}),
+          } satisfies AnalysisInputSubscore,
+        ];
+      }
       // The shared caveat grade (caveats.ts), read off the displayed score.
       const level =
         sub.score !== null && isCaveatCode(code)
@@ -270,7 +288,7 @@ function toInputEntry(
           ...(meaning === null ? {} : { bandMeaning: meaning }),
         }),
     caveatOrder: shown.map((c) => c.subscore),
-    strengthOrder: strengthsOf(entry).map((s) => s.subscore),
+    strengthOrder: reasonsOf(entry).map((r) => r.subscore),
     confidencePercent: Math.round(entry.confidence * 100),
     lowConfidence: isLowConfidence(entry.confidence),
     subscores,

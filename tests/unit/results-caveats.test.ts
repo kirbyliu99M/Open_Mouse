@@ -3,6 +3,7 @@
  * 2026-12-14; candidate, 未拍板). Entries are built by hand, no engine.
  */
 import { describe, expect, it } from "vitest";
+import { REASON_CODES } from "../../src/lib/contracts/fit";
 import { FIT_BANDS } from "../../src/lib/contracts/fit-bands";
 import { en, zhTW } from "../../src/lib/copy/fit-bands";
 import { GOOD_MIN } from "../../src/lib/fit/bands";
@@ -10,22 +11,35 @@ import {
   CAVEAT_CODES,
   CAVEAT_MAX,
   CAVEAT_STRONG_BELOW,
+  HUMP_NEAR_MIN,
+  NEAR_BANDS,
+  NEAR_CODES,
+  NEAR_MIN,
+  NEAR_SIZE_CODES,
   NEGATIVE_REASON_CODES,
   POSITIVE_REASON_CODES,
   bandMeaning,
   caveatLevelOf,
   caveatSentence,
   caveatsOf,
+  nearMinOf,
+  nearReasonOf,
+  reasonSentence,
+  reasonsOf,
   shownCaveats,
   strengthsOf,
 } from "../../src/lib/results/caveats";
 import * as reasonText from "../../src/server/analysis/reasonText";
 import {
   DEATHADDER_185_78_V1,
+  FANTECH_ARIA_E_165_76_V1,
+  G4_172_70_V3_PALM_HUMP2,
+  G4_174_70_V3_PALM,
   G4_V1,
   G703_175_80_V1,
   G703_185_84_V1,
   MM720_160_82_V3_MILD_ONLY,
+  REDRAGON_M813_189_80_V1,
   X2F_160_70_V1_MILD_ONLY,
   caveatEntry,
   sub,
@@ -43,7 +57,8 @@ describe("caveat grading", () => {
       graded(caveatEntry({ length: sub(69, 0.3, "length_long") })),
     ).toEqual([["length", "strong"]]);
     expect(
-      graded(caveatEntry({ length: sub(70, 0.3, "length_long") })),
+      // fair: no near reason (good / very good only)
+      graded(caveatEntry({ length: sub(70, 0.3, "length_long") }, 60)),
     ).toEqual([["length", "mild"]]);
   });
 
@@ -55,7 +70,10 @@ describe("caveat grading", () => {
       graded(caveatEntry({ thumb: sub(75, 0.1, "thumb_rest_missing") })),
     ).toEqual([["thumb", "mild"]]);
     expect(
-      graded(caveatEntry({ heightHump: sub(94, 0.2, "hump_mismatch_grip") })),
+      // fair: no near reason (good / very good only)
+      graded(
+        caveatEntry({ heightHump: sub(94, 0.2, "hump_mismatch_grip") }, 60),
+      ),
     ).toEqual([["heightHump", "mild"]]);
     expect(
       graded(caveatEntry({ heightHump: sub(60, 0.2, "hump_mismatch_grip") })),
@@ -80,10 +98,13 @@ describe("caveat grading", () => {
 
 describe("caveat order", () => {
   it("puts strong before mild even when the mild one has the larger deficit", () => {
-    const e = caveatEntry({
-      length: sub(71, 0.3, "length_long"), // mild, deficit 8.7
-      frontFlare: sub(60, 0.1, "flare_crowds_fingers"), // strong, deficit 4
-    });
+    const e = caveatEntry(
+      {
+        length: sub(71, 0.3, "length_long"), // mild, deficit 8.7
+        frontFlare: sub(60, 0.1, "flare_crowds_fingers"), // strong, deficit 4
+      },
+      60, // fair: no near reason (good / very good only)
+    );
     expect(graded(e)).toEqual([
       ["frontFlare", "strong"],
       ["length", "mild"],
@@ -327,6 +348,177 @@ describe("copy and sets", () => {
     expect(reasonText.POSITIVE_REASON_CODES).toBe(POSITIVE_REASON_CODES);
     for (const code of POSITIVE_REASON_CODES) {
       expect(NEGATIVE_REASON_CODES.has(code)).toBe(false);
+    }
+  });
+});
+
+describe("near reason (candidate, 未拍板 2026-12-14)", () => {
+  const reasons = (e: Parameters<typeof reasonsOf>[0]) =>
+    reasonsOf(e).map((r) => [r.subscore, r.code, r.near]);
+  const list = (e: Parameters<typeof caveatsOf>[0]) =>
+    shownCaveats(e).map((c) => [c.subscore, c.level]);
+
+  it("Fantech Aria E 165/76, v1 palm, good: grip width roughly matches", () => {
+    expect(reasons(FANTECH_ARIA_E_165_76_V1)).toEqual([
+      ["gripWidth", "width_narrow", true],
+    ]);
+    expect(list(FANTECH_ARIA_E_165_76_V1)).toEqual([
+      ["heightHump", "strong"],
+      ["length", "mild"],
+      ["thumb", "mild"],
+    ]);
+    const [r] = reasonsOf(FANTECH_ARIA_E_165_76_V1);
+    expect(reasonSentence(r!, zhTW)).toBe("握寬和你的手大致相符。");
+    expect(reasonSentence(r!, en)).toBe(en.impactNear.width_narrow);
+    // The strong caveat count does not change, so neither does the band sentence.
+    expect(
+      bandMeaning("good", shownCaveats(FANTECH_ARIA_E_165_76_V1), zhTW),
+    ).toBe(zhTW.bands.good.meaning);
+  });
+
+  it("Keychron G4 174/70, v3 palm, good: length roughly matches", () => {
+    expect(reasons(G4_174_70_V3_PALM)).toEqual([
+      ["length", "length_long", true],
+    ]);
+    expect(list(G4_174_70_V3_PALM)).toEqual([
+      ["gripWidth", "strong"],
+      ["heightHump", "mild"],
+      ["thumb", "mild"],
+    ]);
+  });
+
+  it("Keychron G4 172/70, v3 palm: a hump two steps off (81) is never the reason", () => {
+    expect(reasons(G4_172_70_V3_PALM_HUMP2)).toEqual([
+      ["length", "length_long", true],
+    ]);
+    expect(list(G4_172_70_V3_PALM_HUMP2)).toEqual([
+      ["gripWidth", "strong"],
+      ["heightHump", "mild"],
+      ["thumb", "mild"],
+    ]);
+  });
+
+  it("Redragon M813 Pro 189/80, v1 grip unstated, good: front flare, three strong caveats", () => {
+    expect(reasons(REDRAGON_M813_189_80_V1)).toEqual([
+      ["frontFlare", "flare_neutral", true],
+    ]);
+    expect(list(REDRAGON_M813_189_80_V1)).toEqual([
+      ["length", "strong"],
+      ["gripWidth", "strong"],
+      ["heightHump", "strong"],
+    ]);
+  });
+
+  it("only good and very good get one", () => {
+    const at = (total: number) => ({
+      ...FANTECH_ARIA_E_165_76_V1,
+      total,
+    });
+    expect(reasonsOf(at(69))).toEqual([]);
+    expect(graded(at(69))).toContainEqual(["gripWidth", "mild"]);
+    expect(reasonsOf(at(30))).toEqual([]);
+    expect(reasons(at(85))).toEqual([["gripWidth", "width_narrow", true]]);
+  });
+
+  it("the hump counts only one step off (85 yes, 84 no)", () => {
+    const hump = (score: number) =>
+      caveatEntry(
+        {
+          length: sub(50, 0.3, "length_long"),
+          gripWidth: sub(50, 0.25, "width_narrow"),
+          heightHump: sub(score, 0.2, "hump_mismatch_grip"),
+        },
+        75,
+      );
+    expect(reasons(hump(85))).toEqual([
+      ["heightHump", "hump_mismatch_grip", true],
+    ]);
+    expect(reasonsOf(hump(84))).toEqual([]);
+    expect(graded(hump(84))).toContainEqual(["heightHump", "mild"]);
+  });
+
+  it("never turns a strong caveat into a reason", () => {
+    const e = caveatEntry({ length: sub(69, 0.3, "length_long") }, 80);
+    expect(reasonsOf(e)).toEqual([]);
+    expect(graded(e)).toEqual([["length", "strong"]]);
+  });
+
+  it("tries the size codes before the others", () => {
+    const e = caveatEntry(
+      {
+        length: sub(75, 0.3, "length_long"),
+        thumb: sub(85, 0.1, "thumb_neutral"),
+      },
+      80,
+    );
+    expect(reasons(e)).toEqual([["length", "length_long", true]]);
+    const none = caveatEntry(
+      {
+        length: sub(50, 0.3, "length_long"),
+        thumb: sub(75, 0.1, "thumb_rest_missing"),
+      },
+      72,
+    );
+    expect(reasonsOf(none)).toEqual([]);
+  });
+
+  it("adds nothing when a positive code exists", () => {
+    for (const e of [X2F_160_70_V1_MILD_ONLY, DEATHADDER_185_78_V1, G4_V1]) {
+      expect(nearReasonOf(e)).toBeNull();
+      expect(reasonsOf(e)).toEqual(
+        strengthsOf(e).map((s) => ({ ...s, near: false })),
+      );
+    }
+    expect(graded(X2F_160_70_V1_MILD_ONLY)).toEqual([
+      ["length", "mild"],
+      ["heightHump", "mild"],
+    ]);
+    expect(graded(DEATHADDER_185_78_V1)).toEqual([
+      ["heightHump", "strong"],
+      ["length", "mild"],
+      ["thumb", "mild"],
+    ]);
+  });
+
+  it("a dimension is a reason or a caveat, never both", () => {
+    const scores = [40, 69, 70, 79, 80, 84, 85, 88, 95];
+    const totals = [40, 60, 75, 90];
+    for (const code of REASON_CODES) {
+      for (const other of REASON_CODES) {
+        for (const score of scores) {
+          for (const total of totals) {
+            const e = caveatEntry(
+              {
+                length: sub(score, 0.3, code),
+                heightHump: sub(80, 0.2, other),
+              },
+              total,
+            );
+            const why = new Set(reasonsOf(e).map((r) => r.subscore));
+            for (const c of caveatsOf(e)) {
+              expect(why.has(c.subscore)).toBe(false);
+            }
+            const near = nearReasonOf(e);
+            if (near) {
+              expect(e.subscores[near.subscore].score!).toBeGreaterThanOrEqual(
+                nearMinOf(near.code),
+              );
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("constants", () => {
+    expect(NEAR_MIN).toBe(CAVEAT_STRONG_BELOW);
+    expect(HUMP_NEAR_MIN).toBe(85);
+    expect(NEAR_BANDS).toEqual(["very_good", "good"]);
+    for (const code of NEAR_SIZE_CODES) {
+      expect((CAVEAT_CODES as readonly string[]).includes(code)).toBe(true);
+    }
+    for (const code of NEAR_CODES) {
+      expect(POSITIVE_REASON_CODES.has(code)).toBe(false);
     }
   });
 });

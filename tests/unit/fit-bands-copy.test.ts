@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { REASON_CODES } from "../../src/lib/contracts/fit";
 import { FIT_BANDS } from "../../src/lib/contracts/fit-bands";
 import { en, zhTW, type FitBandCopy } from "../../src/lib/copy/fit-bands";
-import { CAVEAT_CODES, CAVEAT_LEVELS } from "../../src/lib/results/caveats";
+import {
+  CAVEAT_CODES,
+  CAVEAT_LEVELS,
+  NEAR_CODES,
+  NEAR_SIZE_CODES,
+} from "../../src/lib/results/caveats";
 import { findMedicalClaimTerm } from "../../src/server/analysis/medicalClaims";
 import { findUnknownNumeral } from "../../src/server/analysis/numerals";
 
@@ -31,6 +36,11 @@ function allStrings(copy: FitBandCopy): [string, string][] {
     ...CAVEAT_CODES.map((code): [string, string] => [
       `impactMild.${code}`,
       copy.impactMild[code],
+    ]),
+    // 2026-12-14 (near reason, candidate, 未拍板).
+    ...NEAR_CODES.map((code): [string, string] => [
+      `impactNear.${code}`,
+      copy.impactNear[code],
     ]),
     ["goodMeaningNoCaveat", copy.goodMeaningNoCaveat],
     ...CAVEAT_LEVELS.map((level): [string, string] => [
@@ -84,6 +94,7 @@ describe("fit-band copy — keys", () => {
       "goodMeaningNoCaveat",
       "impact",
       "impactMild",
+      "impactNear",
       "provisional",
     ];
     expect(Object.keys(zhTW).sort()).toEqual(keys);
@@ -97,6 +108,49 @@ describe("fit-band copy — keys", () => {
       );
       expect(Object.keys(copy.caveatLabel).sort(), name).toEqual(
         [...CAVEAT_LEVELS].sort(),
+      );
+    }
+  });
+
+  it("has a near sentence for exactly the near codes, in both languages (candidate, 未拍板 2026-12-14)", () => {
+    for (const [name, copy] of LANGUAGES) {
+      expect(Object.keys(copy.impactNear).sort(), name).toEqual(
+        [...NEAR_CODES].sort(),
+      );
+    }
+  });
+
+  it("words a size or weight near reason unlike its impact and mild sentences", () => {
+    const codes = [
+      ...NEAR_SIZE_CODES,
+      "weight_heavier",
+      "weight_lighter",
+    ] as const;
+    for (const [name, copy] of LANGUAGES) {
+      for (const code of codes) {
+        expect(copy.impactNear[code], `${name} ${code}`).not.toBe(
+          copy.impact[code],
+        );
+        expect(copy.impactNear[code], `${name} ${code}`).not.toBe(
+          copy.impactMild[code],
+        );
+      }
+    }
+  });
+
+  it("keeps the thumb near sentence the same as its impact sentence, on purpose", () => {
+    for (const [name, copy] of LANGUAGES) {
+      expect(copy.impactNear.thumb_neutral, name).toBe(
+        copy.impact.thumb_neutral,
+      );
+    }
+  });
+
+  it("near sentences say only that it matches: no ideal, no direction", () => {
+    for (const code of NEAR_CODES) {
+      expect(zhTW.impactNear[code], code).not.toMatch(/理想|剛好|偏|略/);
+      expect(en.impactNear[code], code).not.toMatch(
+        /\b(ideal|exactly|slightly|shorter|longer|narrower|wider|taller|lower|heavier|lighter)\b/i,
       );
     }
   });
@@ -122,16 +176,17 @@ describe("fit-band copy — keys", () => {
 describe.each(LANGUAGES)("fit-band copy — %s", (_name, copy) => {
   const strings = allStrings(copy);
 
-  it("counts every string it should (4 bands x 2, 23 codes, 11 mild, 1 no-caveat meaning, 2 labels, 1 caveat)", () => {
+  it("counts every string it should (4 bands x 2, 23 codes, 11 mild, 11 near, 1 no-caveat meaning, 2 labels, 1 caveat)", () => {
     expect(strings).toHaveLength(
       FIT_BANDS.length * 2 +
         REASON_CODES.length +
         CAVEAT_CODES.length +
+        NEAR_CODES.length +
         1 +
         CAVEAT_LEVELS.length +
         1,
     );
-    expect(strings).toHaveLength(46);
+    expect(strings).toHaveLength(57);
     expect(REASON_CODES).toHaveLength(23);
   });
 

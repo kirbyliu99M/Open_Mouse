@@ -23,6 +23,7 @@ import {
   type PassportDeps,
 } from "../../src/server/passport-mcp/protocol";
 import { makeEntry, makeFit } from "./analysis-fixtures";
+import { FANTECH_ARIA_E_165_76_V1 } from "./fixtures/caveat-entries";
 import type { FitEntry } from "../../src/lib/contracts/fit";
 
 const ISSUER = "https://issuer.example";
@@ -732,6 +733,35 @@ describe("card rows: the caveat rule (2026-12-14, candidate)", () => {
     const rows = await rowsOf(sc as unknown as Record<string, unknown>);
     expect(rows.map((r) => r.key)).toEqual(["長度", "高度與駝峰"]);
     expect(rows.map((r) => r.tag!.textContent)).toEqual(["要注意", "要注意"]);
+  });
+
+  it("a good pick with no ideal dimension: the near reason, then 要注意 (candidate, 未拍板 2026-12-14)", async () => {
+    const base = makeEntry();
+    const fantech: FitEntry = {
+      ...base,
+      rank: 1,
+      total: FANTECH_ARIA_E_165_76_V1.total,
+      mouse: {
+        ...base.mouse,
+        slug: "fantech-aria-e",
+        brand: "Fantech",
+        model: "Aria E",
+      },
+      subscores: FANTECH_ARIA_E_165_76_V1.subscores,
+    };
+    const sc = buildCheckFit(
+      makeFit({ results: [fantech] }),
+      "Aria E",
+      ISSUER,
+      ISSUER,
+    );
+    const rows = await rowsOf(sc as unknown as Record<string, unknown>);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.key).toBe("握寬");
+    expect(rows[0]!.text).toBe("握寬和你的手大致相符。");
+    expect(rows[0]!.tag).toBeNull();
+    expect(rows[1]!.key).toBe("高度與駝峰");
+    expect(rows[1]!.tag!.textContent).toBe("要注意");
   });
 });
 

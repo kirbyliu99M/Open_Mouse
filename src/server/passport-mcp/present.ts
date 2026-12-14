@@ -16,6 +16,9 @@
  * `src/lib/results/caveats.ts`, the results page's own rule (2026-12-14,
  * candidate): the connector's two reasons are the first two of the page's
  * 「為什麼是這支」, and its watch-outs are the page's 「要注意」 then 「小提醒」.
+ * A good / very good mouse with no positive code still gets one reason, a
+ * "roughly matches" sentence (`reasonsOf`, 2026-12-14, candidate, 未拍板);
+ * that sub-score is then not a watch-out.
  *
  * The MCP Apps card fields (spec 5.3, 2026-12-13; candidate) are strings,
  * null or booleans only, never numbers, because `structuredContent` is read
@@ -41,8 +44,9 @@ import { bandOf } from "../../lib/fit/bands";
 import {
   bandMeaning,
   caveatSentence,
+  reasonSentence,
+  reasonsOf,
   shownCaveats,
-  strengthsOf,
   type Caveat,
 } from "../../lib/results/caveats";
 import { parseMouseMedia, type MouseMedia } from "../../lib/results/mouseMedia";
@@ -226,15 +230,16 @@ export function presentEntry(
   ];
   const shown =
     (want && members.find((m) => m.connectivity === want)) || members[0]!;
-  // The results page's own rule (caveats.ts): the strengths by score, the
-  // caveats strong then mild, worst first, at most three. Scores only order
-  // and grade here; none leaves this function.
-  const why = strengthsOf(entry).slice(0, WHY_MAX);
+  // The results page's own rule (caveats.ts): the reasons (strengths by
+  // score, or the one near reason), the caveats strong then mild, worst
+  // first, at most three. Scores only order and grade here; none leaves this
+  // function.
+  const why = reasonsOf(entry).slice(0, WHY_MAX);
   const caveats = shownCaveats(entry);
   return {
     name: displayName(entry.mouse.brand, shown.model),
     ...bandWords(entry, scoresHidden, caveats),
-    why: why.map((c) => BAND_COPY.impact[c.code]),
+    why: why.map((r) => reasonSentence(r, BAND_COPY)),
     // Index-aligned with `why` / `watchOut`: the sub-score each sentence is
     // about, for the card's "key | sentence" rows (spec 5.3; candidate).
     whyKeys: why.map((c) => SUBSCORE_LABEL_ZH[c.subscore]),

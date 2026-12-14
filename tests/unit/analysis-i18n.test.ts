@@ -218,7 +218,7 @@ describe("cache keys", () => {
       computeCacheKey(fit, m, "en"),
     );
   });
-  it("the en key of a scored input is pinned (prompt version 12, score mode scored)", () => {
+  it("the en key of a scored input is pinned (prompt version 13, score mode scored)", () => {
     // Pinned at v3.1 (M3): the version went 6 -> 7 and the key now carries the
     // score mode, so the old value (version 6) could not stay. Version 8 (the
     // unscored mode loses its sub-score params) moved it again, and
@@ -226,8 +226,9 @@ describe("cache keys", () => {
     // more. A scored input reads the same prompt as before; only the key moved.
     // Version 11 (caveats, 2026-12-14) moved it again, and version 12
     // (caveat review: shown caveats only, caveatOrder in the prompt) once more.
+    // Version 13, near reason (2026-12-14): only the version moved this key.
     expect(computeCacheKey(makeFit(), makeMeasurements(), "en")).toBe(
-      "121414a673af89d72f83607f498b4c535fe90ea80f16be32985bf551db68b0ca",
+      "b4d3147fa85111f4ab43bd7407e997b7e21d545b57ba2f1c4d379d2b5fcd2e1b",
     );
   });
 });

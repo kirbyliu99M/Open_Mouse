@@ -45,6 +45,22 @@ describe("WhyList", () => {
     }
   });
 
+  it("a good pick with no ideal dimension shows one near reason, never also as a caveat (candidate, 未拍板 2026-12-14)", () => {
+    const fantech = REPRODUCTIONS.FANTECH_ARIA_E_165_76_V1;
+    expect(sentences(whyHtml(fantech))).toEqual([zhTW.impactNear.width_narrow]);
+    expect(sentences(whyHtml(fantech, "en"))).toEqual([
+      en.impactNear.width_narrow,
+    ]);
+    expect(caveatHtml(fantech)).not.toContain(zhTW.impactMild.width_narrow);
+    expect(caveatHtml(fantech, "en")).not.toContain(en.impactMild.width_narrow);
+    expect(whyHtml(fantech)).toMatch(/<li data-subscore="gripWidth">/);
+
+    const g4 = REPRODUCTIONS.G4_174_70_V3_PALM;
+    expect(sentences(whyHtml(g4))).toEqual([zhTW.impactNear.length_long]);
+    expect(caveatHtml(g4)).not.toContain('data-subscore="length"');
+    expect(caveatHtml(g4)).not.toContain(zhTW.impactMild.length_long);
+  });
+
   it("shows nothing when no reason works in the mouse's favour", () => {
     expect(whyHtml(caveatEntry({ length: sub(40, 0.3, "length_long") }))).toBe(
       "",

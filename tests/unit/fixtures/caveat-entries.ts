@@ -138,6 +138,68 @@ export const X2F_160_70_V1_MILD_ONLY = caveatEntry(
   "pulsar-x2f",
 );
 
+/*
+ * Near reason (2026-12-14, candidate, 未拍板): good picks with no positive
+ * code. Read off `scoreWithEngine(…)` on the seed catalogue, right hand
+ * (hand length / palm length / palm width).
+ */
+
+/** Fantech Aria E, hand 165 / 94 / 76, v1, palm stated: good (77), rank 5, no positive code. */
+export const FANTECH_ARIA_E_165_76_V1 = caveatEntry(
+  {
+    length: sub(81, 0.3, "length_long"),
+    gripWidth: sub(82, 0.25, "width_narrow"),
+    heightHump: sub(66, 0.2, "height_high"),
+    frontFlare: sub(80, 0.1, "flare_neutral"),
+    thumb: sub(75, 0.1, "thumb_rest_missing"),
+    weight: sub(null, 0.05, "no_preference"),
+  },
+  77,
+  "fantech-aria-e",
+);
+
+/** Keychron G4, hand 174 / 99 / 70, v3, palm stated: good (77), no positive code. */
+export const G4_174_70_V3_PALM = caveatEntry(
+  {
+    length: sub(87, 0.3, "length_long"),
+    gripWidth: sub(60, 0.25, "width_narrow"),
+    heightHump: sub(83, 0.2, "hump_mismatch_grip"),
+    frontFlare: sub(80, 0.1, "flare_neutral"),
+    thumb: sub(75, 0.1, "thumb_rest_missing"),
+    weight: sub(null, 0.05, "no_preference"),
+  },
+  77,
+  "keychron-g4",
+);
+
+/** Keychron G4, hand 172 / 98 / 70, v3, palm stated: good (74); the hump (81) is two steps off, so it is never the reason. */
+export const G4_172_70_V3_PALM_HUMP2 = caveatEntry(
+  {
+    length: sub(77, 0.3, "length_long"),
+    gripWidth: sub(60, 0.25, "width_narrow"),
+    heightHump: sub(81, 0.2, "hump_mismatch_grip"),
+    frontFlare: sub(80, 0.1, "flare_neutral"),
+    thumb: sub(75, 0.1, "thumb_rest_missing"),
+    weight: sub(null, 0.05, "no_preference"),
+  },
+  74,
+  "keychron-g4",
+);
+
+/** Redragon M813 Pro, hand 189 / 108 / 80, v1, grip NOT stated: good (70), three strong caveats. */
+export const REDRAGON_M813_189_80_V1 = caveatEntry(
+  {
+    length: sub(63, 0.3, "length_long"),
+    gripWidth: sub(68, 0.25, "width_narrow"),
+    heightHump: sub(60, 0.2, "height_high"),
+    frontFlare: sub(80, 0.1, "flare_neutral"),
+    thumb: sub(65, 0.1, "thumb_rest_unneeded"),
+    weight: sub(null, 0.05, "no_preference"),
+  },
+  70,
+  "redragon-m813-pro",
+);
+
 export const REPRODUCTIONS = {
   G4_V1,
   G703_185_84_V1,
@@ -145,4 +207,8 @@ export const REPRODUCTIONS = {
   DEATHADDER_185_78_V1,
   MM720_160_82_V3_MILD_ONLY,
   X2F_160_70_V1_MILD_ONLY,
+  FANTECH_ARIA_E_165_76_V1,
+  G4_174_70_V3_PALM,
+  G4_172_70_V3_PALM_HUMP2,
+  REDRAGON_M813_189_80_V1,
 } as const;

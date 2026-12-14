@@ -7,7 +7,8 @@
  * (`src/server/passport-mcp/present.ts`) and the results page (`WhyList`,
  * `CaveatList`) show the impact sentences and the caveat labels, picked by the
  * one shared rule in `src/lib/results/caveats.ts`. Every string here is a
- * CANDIDATE (未拍板) until Kirby has read it.
+ * CANDIDATE (未拍板) until Kirby has read it. The near-reason sentences
+ * (`impactNear`): see `nearReasonOf` in `src/lib/results/caveats.ts`.
  *
  * Rules the tests pin for every string:
  * - no digit and no number word (a model that echoes a sentence must not trip
@@ -24,7 +25,7 @@
  */
 import type { FitBand } from "../contracts/fit-bands";
 import type { ReasonCode } from "../contracts/fit";
-import type { CaveatCode, CaveatLevel } from "../results/caveats";
+import type { CaveatCode, CaveatLevel, NearCode } from "../results/caveats";
 
 export interface FitBandCopy {
   /** Per band: a short name and one sentence on what it means for use. */
@@ -36,6 +37,11 @@ export interface FitBandCopy {
    * Never asserts a problem. 2026-12-14, candidate (未拍板).
    */
   impactMild: Record<CaveatCode, string>;
+  /**
+   * 「大致相符」理由（caveats.ts nearReasonOf）。只說合，不帶方向詞、不說理想、沒有數字。
+   * candidate, 未拍板 (2026-12-14)
+   */
+  impactNear: Record<NearCode, string>;
   /**
    * The `good` meaning when the mouse has no caveat to show, so the sentence
    * never points at things the reader cannot see. 2026-12-14, candidate (未拍板).
@@ -109,6 +115,22 @@ export const zhTW: FitBandCopy = {
     thumb_rest_missing: "這支沒有拇指托板，拇指少了靠的地方，大多不影響。",
     weight_heavier: "比你選的重量範圍略重一點，大多不影響。",
     weight_lighter: "比你選的重量範圍略輕一點，大多不影響。",
+  },
+  // candidate, 未拍板 (2026-12-14): near reasons (caveats.ts nearReasonOf).
+  // The height ones say 「高度與駝峰」: the sub-score covers both.
+  // thumb_neutral is the same as `impact.thumb_neutral` on purpose.
+  impactNear: {
+    length_short: "長度和你的手大致相符。",
+    length_long: "長度和你的手大致相符。",
+    width_narrow: "握寬和你的手大致相符。",
+    width_wide: "握寬和你的手大致相符。",
+    height_low: "高度與駝峰和你的手大致相符。",
+    height_high: "高度與駝峰和你的手大致相符。",
+    hump_mismatch_grip: "高度與駝峰和你的手大致相符。",
+    weight_heavier: "重量接近你選的範圍。",
+    weight_lighter: "重量接近你選的範圍。",
+    flare_neutral: "前端不會擠到手指。",
+    thumb_neutral: "拇指位置對你的握法不是問題。",
   },
   // 2026-12-14, candidate (未拍板).
   goodMeaningNoCaveat: "大致吻合。",
@@ -200,6 +222,20 @@ export const en: FitBandCopy = {
       "Slightly heavier than the range you chose; usually makes little difference.",
     weight_lighter:
       "Slightly lighter than the range you chose; usually makes little difference.",
+  },
+  // candidate, 未拍板 (2026-12-14): near reasons (caveats.ts nearReasonOf).
+  impactNear: {
+    length_short: "The length roughly matches your hand.",
+    length_long: "The length roughly matches your hand.",
+    width_narrow: "The grip width roughly matches your hand.",
+    width_wide: "The grip width roughly matches your hand.",
+    height_low: "The height and hump roughly match your hand.",
+    height_high: "The height and hump roughly match your hand.",
+    hump_mismatch_grip: "The height and hump roughly match your hand.",
+    weight_heavier: "The weight is close to the range you chose.",
+    weight_lighter: "The weight is close to the range you chose.",
+    flare_neutral: "The front does not crowd your fingers.",
+    thumb_neutral: "Thumb placement is not a concern for your grip.",
   },
   // 2026-12-14, candidate (未拍板).
   goodMeaningNoCaveat: "Mostly lines up.",

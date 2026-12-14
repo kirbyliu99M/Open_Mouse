@@ -5,8 +5,9 @@ import type { Locale } from "@/lib/contracts/locale";
 import {
   CAVEAT_LEVELS,
   caveatSentence,
+  reasonSentence,
+  reasonsOf,
   shownCaveats,
-  strengthsOf,
 } from "@/lib/results/caveats";
 
 const BAND_COPY = { "zh-TW": zhBands, en: enBands } as const;
@@ -15,11 +16,14 @@ const BAND_COPY = { "zh-TW": zhBands, en: enBands } as const;
 export const WHY_MAX = 3;
 
 /**
- * "Why this mouse": the strongest POSITIVE sub-scores of an entry (at most
- * `WHY_MAX`), one line each, using the reason sentences in `fit-bands.ts`.
- * A caveat never appears here: it goes to `CaveatList` (the shared rule in
- * `src/lib/results/caveats.ts`, 2026-12-14). Deterministic: it never calls the
- * written analysis, so it is the same on every page. No numbers of its own.
+ * "Why this mouse": the reasons of the shared rule (`reasonsOf` in
+ * `src/lib/results/caveats.ts`; at most `WHY_MAX`), one line each: the
+ * strongest POSITIVE sub-scores with their `impact` sentence, or, for a good /
+ * very good pick with none, one near reason with its `impactNear` sentence
+ * (2026-12-14, candidate, 未拍板). A caveat never appears here: it goes to
+ * `CaveatList`, which leaves the near reason's sub-score out. Deterministic:
+ * it never calls the written analysis, so it is the same on every page. No
+ * numbers of its own.
  */
 export function WhyList({
   entry,
@@ -28,7 +32,7 @@ export function WhyList({
   entry: FitEntry;
   language: Locale;
 }) {
-  const reasons = strengthsOf(entry).slice(0, WHY_MAX);
+  const reasons = reasonsOf(entry).slice(0, WHY_MAX);
   if (reasons.length === 0) return null;
   const copy = RESULTS_PAGE_COPY[language];
   return (
@@ -43,7 +47,7 @@ export function WhyList({
               {copy.subscoreShort[reason.subscore]}
             </span>
             <span className="results-why-text">
-              {BAND_COPY[language].impact[reason.code]}
+              {reasonSentence(reason, BAND_COPY[language])}
             </span>
           </li>
         ))}

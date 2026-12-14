@@ -43,6 +43,11 @@ import type { AnalysisOutput } from "./schema";
  * `./analyse`, `buildAnalysisInput` in `./input`), so a cached answer
  * written under the old prompt is a miss rather than served again.
  *
+ * Bumped to 13 (near reason 2026-12-14): a good / very good pick with no
+ * ideal dimension carries one sub-score's impactNear sentence in place of its
+ * mild caveat sentence, and that sub-score is no longer a caveat. candidate,
+ * 未拍板.
+ *
  * Bumped to 12 (caveat review 2026-12-14): only the shown caveats (at most
  * three) carry a grade, the prompt data carries their order (`caveatOrder`),
  * a band sentence counts strong caveats only, and the headline line no longer
@@ -87,7 +92,7 @@ import type { AnalysisOutput } from "./schema";
  * sub-score's band and impact sentence, in place of the old reason text. Prose
  * written for the old prompt must not be served for the new one.
  */
-export const ANALYSIS_PROMPT_VERSION = 12;
+export const ANALYSIS_PROMPT_VERSION = 13;
 
 /**
  * Recursively sorts every plain object's own keys so `JSON.stringify`'s

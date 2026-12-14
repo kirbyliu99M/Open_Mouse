@@ -479,8 +479,9 @@ function findViolation(
 }
 
 /**
- * The impact sentences of the entry's first `limit` strengths, in the shared
- * order (`strengthOrder`, from `strengthsOf` in `src/lib/results/caveats.ts`),
+ * The impact sentences of the entry's first `limit` reasons, in the shared
+ * order (`strengthOrder`, from `reasonsOf` in `src/lib/results/caveats.ts`:
+ * the strengths, or the one near reason, 2026-12-14),
  * each sentence once: the same strengths the connector's why list and the
  * results page's 為什麼是這支 lead with (review 2026-12-14).
  */
@@ -581,7 +582,7 @@ export function buildFallbackOutput(input: AnalysisInput): AnalysisOutput {
       caveats: [],
     };
   }
-  // The first two strengths of the shared list (caveats.ts `strengthsOf`):
+  // The first two reasons of the shared list (caveats.ts `reasonsOf`):
   // what the connector's why list and the results page lead with.
   const positives = strengthSentences(top, 2);
   // The shared caveat rule (src/lib/results/caveats.ts): the same caveats, in
@@ -637,7 +638,7 @@ function buildFallbackOutputZhTw(input: AnalysisInput): AnalysisOutput {
       caveats: [],
     };
   }
-  // The first two strengths of the shared list (caveats.ts `strengthsOf`):
+  // The first two reasons of the shared list (caveats.ts `reasonsOf`):
   // what the connector's why list and the results page lead with.
   const positives = strengthSentences(top, 2);
   // The shared caveat rule (src/lib/results/caveats.ts): the same caveats, in

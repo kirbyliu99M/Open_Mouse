@@ -26,9 +26,11 @@ import {
 } from "../../src/server/analysis/reasonText";
 import { analysisOutputSchema } from "../../src/server/analysis/schema";
 import {
+  NEAR_CODES,
   bandMeaning,
   caveatLevelOf,
   isCaveatCode,
+  type NearCode,
 } from "../../src/lib/results/caveats";
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
 
@@ -141,7 +143,9 @@ describe("buildAnalysisInput — band and impact", () => {
   it.each(REASON_CODES)(
     "gives reason code %s its English impact sentence (the mild one for a caveat at score 80)",
     (code) => {
-      const { subscores } = inputFor(entryWith(code)).topPicks[0]!;
+      // fair: no near reason (good / very good only)
+      const { subscores } = inputFor(entryWith(code, { total: 60 }))
+        .topPicks[0]!;
       for (const key of SUBSCORES) {
         expect(subscores[key].reasonCode).toBe(code);
         if (isCaveatCode(code)) {
@@ -159,6 +163,27 @@ describe("buildAnalysisInput — band and impact", () => {
       }
     },
   );
+
+  // candidate, 未拍板 (2026-12-14): a very good pick with no positive code
+  // gets one near reason on its first qualifying sub-score (here `length`):
+  // the impactNear sentence and no caveat grade there.
+  it.each(NEAR_CODES.filter((c) => c !== "hump_mismatch_grip"))(
+    "a very good pick whose sub-scores all carry %s at score 80 gets the near sentence on the first one",
+    (code: NearCode) => {
+      const { subscores, strengthOrder } = inputFor(entryWith(code))
+        .topPicks[0]!;
+      expect(strengthOrder).toEqual(["length"]);
+      expect(subscores.length.impact).toBe(en.impactNear[code]);
+      expect(subscores.length).not.toHaveProperty("caveat");
+    },
+  );
+
+  it("a hump two steps off (score 80) is never a near reason", () => {
+    const top = inputFor(entryWith("hump_mismatch_grip")).topPicks[0]!;
+    expect(top.strengthOrder).toEqual([]);
+    expect(top.subscores.length.impact).toBe(en.impactMild.hump_mismatch_grip);
+    expect(top.subscores.length.caveat).toBe("mild");
+  });
 
   it("gives a caveat below the cut the strong grade and the full impact sentence", () => {
     const { subscores } = inputFor(entryWith("length_long", { score: 40 }))
@@ -684,6 +709,16 @@ describe("buildFallbackOutput — use-experience wording", () => {
         const why = (...parts: (string | null)[]) =>
           parts.filter((p): p is string => Boolean(p)).join(" ") ||
           NO_REASONS_EN;
+        // Near reason (candidate, 未拍板 2026-12-14): a good / very good pick
+        // with no positive code gets the first sub-score's impactNear
+        // sentence (score 80 qualifies, except a hump, which needs 85). The
+        // other five sub-scores keep the code, so the shown caveat stays.
+        const near =
+          total >= 70 &&
+          (NEAR_CODES as readonly ReasonCode[]).includes(code) &&
+          code !== "hump_mismatch_grip"
+            ? en.impactNear[code as NearCode]
+            : null;
         if (side === "helpful") {
           expect(out.whyTopPick).toBe(why(meaning, en.impact[code]));
           expect(out.tradeoffs).toEqual([]);
@@ -693,10 +728,10 @@ describe("buildFallbackOutput — use-experience wording", () => {
           if (isCaveatCode(code)) {
             expect(out.tradeoffs).toEqual([en.impactMild[code]]);
           }
-          expect(out.whyTopPick).toBe(why(meaning));
+          expect(out.whyTopPick).toBe(why(meaning, near));
         } else {
           expect(out.tradeoffs).toEqual([]);
-          expect(out.whyTopPick).toBe(why(meaning));
+          expect(out.whyTopPick).toBe(why(meaning, near));
         }
         for (const text of [
           out.headline,

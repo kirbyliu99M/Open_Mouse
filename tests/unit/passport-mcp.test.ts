@@ -43,6 +43,8 @@ import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
 import type { FitEntry, ReasonCode } from "../../src/lib/contracts/fit";
 import { zhTW as BANDS } from "../../src/lib/copy/fit-bands";
 import {
+  FANTECH_ARIA_E_165_76_V1,
+  G4_174_70_V3_PALM,
   MM720_160_82_V3_MILD_ONLY,
   X2F_160_70_V1_MILD_ONLY,
   caveatEntry,
@@ -662,6 +664,38 @@ describe("watch-outs and the band sentence (caveats.ts, 2026-12-14)", () => {
     expect(good.watchOutLevels.length).toBeGreaterThan(0);
     expect(good.watchOutLevels).not.toContain("strong");
     expect(good.meaning).toBe(BANDS.goodMeaningNoCaveat);
+  });
+
+  it("a good mouse with no ideal dimension still gets one reason, worded as roughly matching, never ideal", () => {
+    // candidate, 未拍板 (2026-12-14): Kirby's connector test (G4 and another
+    // 適合你 mouse came back with no reason).
+    const fantech = presentEntry(FANTECH_ARIA_E_165_76_V1, false, origins);
+    expect(fantech.bandKey).toBe("good");
+    expect(fantech.why).toEqual([BANDS.impactNear.width_narrow]);
+    expect(fantech.whyKeys).toEqual(["握寬"]);
+    expect(fantech.watchOut).toEqual([
+      BANDS.impact.height_high,
+      BANDS.impactMild.length_long,
+      BANDS.impactMild.thumb_rest_missing,
+    ]);
+    expect(fantech.watchOutKeys).toEqual(["高度與駝峰", "長度", "拇指支撐"]);
+    expect(fantech.watchOutLevels).toEqual(["strong", "mild", "mild"]);
+    expect(fantech.meaning).toBe(BANDS.bands.good.meaning);
+    expect(fantech.why).not.toContain(BANDS.impact.width_ideal);
+    expect(numbersIn(fantech)).toEqual([]);
+
+    const g4 = presentEntry(G4_174_70_V3_PALM, false, origins);
+    expect(g4.why).toEqual([BANDS.impactNear.length_long]);
+    expect(g4.whyKeys).toEqual(["長度"]);
+    expect(g4.watchOut).toEqual([
+      BANDS.impact.width_narrow,
+      BANDS.impactMild.hump_mismatch_grip,
+      BANDS.impactMild.thumb_rest_missing,
+    ]);
+    expect(g4.watchOutKeys).toEqual(["握寬", "高度與駝峰", "拇指支撐"]);
+    expect(g4.watchOutLevels).toEqual(["strong", "mild", "mild"]);
+    expect(g4.why).not.toContain(BANDS.impact.length_ideal);
+    expect(numbersIn(g4)).toEqual([]);
   });
 });
 

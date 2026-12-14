@@ -7,8 +7,22 @@
  * the same strengths and caveats, in the same order, everywhere.
  *
  * Reads the DISPLAYED sub-scores (`entry.subscores`: the grip used, the true
- * targets), never the ranking ones and never `total`. Scores grade and order;
- * nothing returned carries a number (hard rule 2 for the connector).
+ * targets), never the ranking ones. `total` is read for one thing only: its
+ * band (`bandOf`, the band every surface shows), which decides whether a
+ * "near" reason is added (below). Scores grade and order; nothing returned
+ * carries a number (hard rule 2 for the connector). Unscored modes
+ * (scoresHidden) follow the same rule: the sentences hold in every mode, so
+ * the same mouse says the same thing everywhere.
+ *
+ * Near reason (2026-12-14, candidate, 未拍板; Kirby's connector test: a
+ * 適合你 mouse came back with no reason): an entry in a `NEAR_BANDS` band with
+ * no positive code gets ONE "roughly matches" reason (`nearReasonOf`): the
+ * best `NEAR_CODES` sub-score at or above `nearMinOf(code)`, size codes
+ * (`NEAR_SIZE_CODES`) before the others (`NEAR_OTHER_CODES`), then highest
+ * score, heavier weight, SUBSCORES order. That sub-score is then a reason and
+ * no longer a caveat (`caveatsOf` drops it), so a dimension is never both. It
+ * is always a mild caveat otherwise, so the strong count and `bandMeaning`
+ * do not change. Nothing qualifies → no reason (never padded).
  *
  * Pure and client-safe: relative imports only, and only a type from the copy.
  */
@@ -20,7 +34,7 @@ import {
 } from "../contracts/fit";
 import type { FitBand } from "../contracts/fit-bands";
 import type { FitBandCopy } from "../copy/fit-bands";
-import { GOOD_MIN } from "../fit/bands";
+import { bandOf, GOOD_MIN } from "../fit/bands";
 
 /** Codes that speak in the mouse's favour (moved here from `server/analysis/reasonText.ts`, unchanged). */
 export const POSITIVE_REASON_CODES: ReadonlySet<ReasonCode> =
@@ -82,7 +96,69 @@ export interface Caveat {
   code: CaveatCode;
   level: CaveatLevel;
 }
-type Scored = Pick<FitEntry, "subscores">;
+/** Sub-scores only: enough for strengths (`strengthsOf`). */
+type WithSubscores = Pick<FitEntry, "subscores">;
+/** Sub-scores plus `total`, read only for its band (near reason). */
+type Scored = Pick<FitEntry, "subscores" | "total">;
+
+/**
+ * Near-reason size codes, tried first. candidate, 未拍板 (2026-12-14).
+ */
+export const NEAR_SIZE_CODES = [
+  "length_short",
+  "length_long",
+  "width_narrow",
+  "width_wide",
+  "height_low",
+  "height_high",
+  "hump_mismatch_grip",
+] as const satisfies readonly CaveatCode[];
+/**
+ * Near-reason other codes, tried after the size codes. Never a reason:
+ * `thumb_rest_missing`, `flare_crowds_fingers`, `thumb_rest_unneeded`,
+ * `no_preference`, `descriptor_unknown`. candidate, 未拍板 (2026-12-14).
+ */
+export const NEAR_OTHER_CODES = [
+  "weight_heavier",
+  "weight_lighter",
+  "thumb_neutral",
+  "flare_neutral",
+] as const satisfies readonly ReasonCode[];
+/** candidate, 未拍板 (2026-12-14). */
+export const NEAR_CODES = [...NEAR_SIZE_CODES, ...NEAR_OTHER_CODES] as const;
+export type NearCode = (typeof NEAR_CODES)[number];
+/** candidate, 未拍板 (2026-12-14): a strong caveat is never a reason. */
+export const NEAR_MIN = CAVEAT_STRONG_BELOW;
+/**
+ * candidate, 未拍板 (2026-12-14): the hump counts as matching only when it is
+ * one step off (one step off is always >= 85, two steps at most
+ * 0.6 x 100 + 0.4 x 60 = 84).
+ */
+export const HUMP_NEAR_MIN = 85;
+/** Bands that get a near reason. candidate, 未拍板 (2026-12-14). */
+export const NEAR_BANDS: readonly FitBand[] = ["very_good", "good"];
+
+const NEAR_SIZE_SET: ReadonlySet<ReasonCode> = new Set<ReasonCode>(
+  NEAR_SIZE_CODES,
+);
+const NEAR_CODE_SET: ReadonlySet<ReasonCode> = new Set<ReasonCode>(NEAR_CODES);
+
+function isNearCode(code: ReasonCode): code is NearCode {
+  return NEAR_CODE_SET.has(code);
+}
+
+/** The lowest sub-score a near code needs to be a reason. candidate, 未拍板 (2026-12-14). */
+export function nearMinOf(code: NearCode): number {
+  return code === "hump_mismatch_grip" ? HUMP_NEAR_MIN : NEAR_MIN;
+}
+
+/**
+ * One reason under 「為什麼是這支」: a positive code (`near: false`) or the one
+ * near reason (`near: true`, worded by `impactNear`).
+ */
+export type Reason =
+  | { subscore: Subscore; code: ReasonCode; near: false }
+  | { subscore: Subscore; code: NearCode; near: true };
 
 export function isCaveatCode(code: ReasonCode): code is CaveatCode {
   return NEGATIVE_REASON_CODES.has(code);
@@ -101,7 +177,7 @@ interface Row {
 }
 
 /** Every sub-score with a score, in SUBSCORES order. */
-function rowsOf(entry: Scored): Row[] {
+function rowsOf(entry: WithSubscores): Row[] {
   return SUBSCORES.map((subscore, index) => {
     const sub = entry.subscores[subscore];
     return {
@@ -128,8 +204,9 @@ function onePerCode<T extends { code: ReasonCode }>(rows: T[]): T[] {
  * Positive codes with a score: highest score first, then heavier weight, then
  * SUBSCORES order; one per code. Neutral codes (`flare_neutral`,
  * `thumb_neutral`, `thumb_rest_unneeded`, …) are neither strengths nor caveats.
+ * An internal helper since 2026-12-14: surfaces show `reasonsOf`.
  */
-export function strengthsOf(entry: Scored): Strength[] {
+export function strengthsOf(entry: WithSubscores): Strength[] {
   const rows = rowsOf(entry)
     .filter((r) => POSITIVE_REASON_CODES.has(r.code))
     .sort(
@@ -139,13 +216,65 @@ export function strengthsOf(entry: Scored): Strength[] {
 }
 
 /**
+ * The one "roughly matches" reason, or null. Only for an entry whose band is
+ * in `NEAR_BANDS` and that has no strength; the sub-score must have a
+ * `NEAR_CODES` code at or above `nearMinOf(code)`. Size codes first, then the
+ * others; within a tier highest score, heavier weight, SUBSCORES order (the
+ * `strengthsOf` tie-break). Does not call `caveatsOf` (that calls this).
+ * candidate, 未拍板 (2026-12-14).
+ */
+export function nearReasonOf(
+  entry: Scored,
+): Extract<Reason, { near: true }> | null {
+  const band = bandOf(entry.total);
+  if (band === null || !NEAR_BANDS.includes(band)) return null;
+  if (strengthsOf(entry).length > 0) return null;
+  const tier = (code: ReasonCode) => (NEAR_SIZE_SET.has(code) ? 0 : 1);
+  const best = rowsOf(entry)
+    .filter(
+      (r): r is Row & { code: NearCode } =>
+        isNearCode(r.code) && r.score >= nearMinOf(r.code),
+    )
+    .sort(
+      (a, b) =>
+        tier(a.code) - tier(b.code) ||
+        b.score - a.score ||
+        b.weight - a.weight ||
+        a.index - b.index,
+    )[0];
+  return best ? { subscore: best.subscore, code: best.code, near: true } : null;
+}
+
+/**
+ * What 「為什麼是這支」 lists, on every surface: the strengths
+ * (`near: false`), or when there are none the one near reason, or nothing.
+ * candidate, 未拍板 (2026-12-14).
+ */
+export function reasonsOf(entry: Scored): Reason[] {
+  const strengths = strengthsOf(entry);
+  if (strengths.length > 0) {
+    return strengths.map((s) => ({ ...s, near: false as const }));
+  }
+  const near = nearReasonOf(entry);
+  return near ? [near] : [];
+}
+
+/** The sentence for one reason: `impactNear[code]` for a near one, `impact[code]` otherwise. */
+export function reasonSentence(r: Reason, copy: FitBandCopy): string {
+  return r.near ? copy.impactNear[r.code] : copy.impact[r.code];
+}
+
+/**
  * Every caveat (negative code with a score), graded: strong before mild;
  * within a level, larger deficit = weight × (100 − score) first, then heavier
  * weight, then SUBSCORES order; one per code (the first kept). Uncapped.
+ * The near reason's sub-score is left out (2026-12-14, candidate, 未拍板): a
+ * dimension is a reason or a caveat, never both.
  */
 export function caveatsOf(entry: Scored): Caveat[] {
+  const nearSubscore = nearReasonOf(entry)?.subscore;
   const rows = rowsOf(entry)
-    .filter((r) => isCaveatCode(r.code))
+    .filter((r) => isCaveatCode(r.code) && r.subscore !== nearSubscore)
     .map((r) => ({
       ...r,
       level: caveatLevelOf(r.score),
@@ -165,7 +294,7 @@ export function caveatsOf(entry: Scored): Caveat[] {
   }));
 }
 
-/** What every surface shows: `caveatsOf(entry)` cut to `CAVEAT_MAX`. */
+/** What every surface shows: `caveatsOf(entry)` (near reason already out) cut to `CAVEAT_MAX`. */
 export function shownCaveats(entry: Scored): Caveat[] {
   return caveatsOf(entry).slice(0, CAVEAT_MAX);
 }

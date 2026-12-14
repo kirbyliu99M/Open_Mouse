@@ -7,13 +7,14 @@ import { computeCacheKey } from "../../src/server/analysis/cache";
 import { buildAnalysisInput } from "../../src/server/analysis/input";
 import { collectNumbers } from "../../src/server/analysis/numerals";
 import type { FitEntry, ReasonCode } from "../../src/lib/contracts/fit";
-import { en } from "../../src/lib/copy/fit-bands";
+import { en, zhTW } from "../../src/lib/copy/fit-bands";
 import {
   CAVEAT_MAX,
+  reasonsOf,
   shownCaveats,
-  strengthsOf,
 } from "../../src/lib/results/caveats";
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
+import { FANTECH_ARIA_E_165_76_V1 } from "./fixtures/caveat-entries";
 
 describe("buildAnalysisInput", () => {
   it("replaces the engine version with a provisional flag and keeps grip style, exclusions and already-rounded targets", () => {
@@ -331,14 +332,29 @@ describe("buildAnalysisInput — the shared caveat rule (caveats.ts, 2026-12-14)
     });
     const input = buildAnalysisInput(fitOf(entry), makeMeasurements(), "en");
     const top = input.topPicks[0]!;
-    expect(top.strengthOrder).toEqual(
-      strengthsOf(entry).map((s) => s.subscore),
-    );
+    expect(top.strengthOrder).toEqual(reasonsOf(entry).map((r) => r.subscore));
     expect(top.strengthOrder.slice(0, 2)).toEqual(["weight", "frontFlare"]);
     const out = buildFallbackOutput(input);
     expect(out.whyTopPick).toContain(en.impact.weight_in_range);
     expect(out.whyTopPick).toContain(en.impact.flare_supports_fingers);
     expect(out.whyTopPick).not.toContain(en.impact.width_ideal);
+  });
+
+  it("a good top pick with no ideal dimension: the near reason's sentence and no caveat on it (candidate, 未拍板 2026-12-14)", () => {
+    const input = buildAnalysisInput(
+      fitOf(FANTECH_ARIA_E_165_76_V1),
+      makeMeasurements(),
+      "zh-TW",
+    );
+    const top = input.topPicks[0]!;
+    expect(top.band).toBe("good");
+    expect(top.subscores.gripWidth.impact).toBe(zhTW.impactNear.width_narrow);
+    expect(top.subscores.gripWidth).not.toHaveProperty("caveat");
+    expect(top.strengthOrder).toEqual(["gripWidth"]);
+    expect(top.caveatOrder).toEqual(["heightHump", "length", "thumb"]);
+    expect(top.subscores.heightHump.caveat).toBe("strong");
+    expect(top.subscores.length.caveat).toBe("mild");
+    expect(top.bandMeaning).toBe(zhTW.bands.good.meaning);
   });
 
   it("sends no fair sentence when the shown caveats are all small notes, and the headline line does not point at one", () => {
