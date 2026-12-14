@@ -37,6 +37,7 @@ const row = (over: Partial<OutcomesStateRow> = {}): OutcomesStateRow => ({
   outcome: "kept",
   comfort: 4,
   grip: "claw",
+  note: null,
   // 2026-12-14T17:00Z is 12/15 in Asia/Taipei.
   createdAt: "2026-12-14T17:00:00.000Z",
   ...over,
@@ -76,6 +77,19 @@ describe("OutcomesSection", () => {
     expect(html).toContain(`value="${ID_A}"`);
     expect(html).toContain(`value="${ID_B}"`);
     expect(html).toContain("沒買・12/15");
+  });
+
+  it("the person's own note is shown back as escaped text (fixer, 2026-12-15)", () => {
+    const html = render({
+      kind: "ok",
+      rows: [row({ note: "側邊<b>有點滑</b>" })],
+    });
+    expect(html).toContain("profile-outcome-note");
+    expect(html).toContain("側邊&lt;b&gt;有點滑&lt;/b&gt;");
+    expect(html).not.toContain("<b>");
+    expect(render({ kind: "ok", rows: [row()] })).not.toContain(
+      "profile-outcome-note",
+    );
   });
 
   it("a read error says so and draws no rows", () => {
@@ -141,6 +155,7 @@ describe("readOutcomesState", () => {
     outcome: "kept",
     comfort: 4,
     grip: "claw",
+    note: "按鍵很好按",
     createdAt: new Date("2026-12-14T17:00:00.000Z"),
   };
 

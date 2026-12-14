@@ -51,6 +51,7 @@ export function createDrizzlePassportOutcomeRepo(
           outcome: passportOutcomes.outcome,
           comfort: passportOutcomes.comfort,
           grip: passportOutcomes.grip,
+          note: passportOutcomes.note,
           createdAt: passportOutcomes.createdAt,
         })
         .from(passportOutcomes)
@@ -63,6 +64,7 @@ export function createDrizzlePassportOutcomeRepo(
         outcome: r.outcome,
         comfort: r.comfort,
         grip: r.grip,
+        note: r.note,
         createdAt: r.createdAt,
       }));
     },

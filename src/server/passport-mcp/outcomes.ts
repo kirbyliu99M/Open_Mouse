@@ -24,23 +24,35 @@
  * The write goes through the survey repo's own edit path (`readAnswers`, then
  * `replaceAnswers` with the whole set, checked by `surveyEditSchema`, as
  * `PUT /api/survey` does), so its rules hold: one rating per mouse per
- * account (a later one replaces it, taking the new satisfaction and pain
- * points and clearing the duration, the survey's repeat rule; the current
- * marker stays), at most `MAX_ACCOUNT_MICE` mice, and no rating without a
+ * account, at most `MAX_ACCOUNT_MICE` mice, and no rating without a
  * contribution (a survey answered once on the results page, with its own
  * consent). Without one nothing is written to the survey and the answer says
  * so; the tool never creates a contribution, because that would put the hand
  * profile into the similar-hand pool without the survey's consent tick.
+ *
+ * A mouse the person already rated (on the website or by an earlier report):
+ * the report replaces only what it answers, the satisfaction and the three
+ * size pain points. The other pain points (weight, thumb, buttons, other),
+ * the duration and the current marker stay as the person gave them: the
+ * connector cannot ask about them, so it must not erase them (fixer,
+ * 2026-12-15; candidate, 未拍板). The answer says the earlier rating was
+ * replaced (`replaced` / `replaced_untuned`).
+ *
+ * A comfort under `FIT_SATISFACTION_MIN` is still written (the website survey
+ * keeps low ratings too), but calibration skips it, so the answer must not
+ * promise fine-tuning (`*_untuned`).
  *
  * Known limit: the read and the replace are two steps, so an edit on
  * 「我的檔案」 at the same instant can win over this one (or the other way).
  */
 import type { FitResponse, GripStyle } from "../../lib/contracts/fit";
 import {
+  MAX_ACCOUNT_MICE,
   surveyEditSchema,
   type PainPoint,
   type SurveyEdit,
 } from "../../lib/contracts/survey";
+import { FIT_SATISFACTION_MIN } from "../fit/auto-calibration";
 import { buildAnswersWrite } from "../survey/profile";
 import type { StoredAnswers, SurveyRepo } from "../survey/repo";
 import {
@@ -123,9 +135,17 @@ export function resolveOutcomeMouse(
 
 // ---- the survey side --------------------------------------------------------
 
-/** Why the feel did not become a survey rating; `saved` when it did. */
+/**
+ * What became of the survey side. Written: `saved` (a new rating) or
+ * `replaced` (the mouse's earlier rating updated); `_untuned` when the comfort
+ * is under `FIT_SATISFACTION_MIN`, which calibration does not read. Every
+ * other value says why nothing was written.
+ */
 export type CalibrationStatus =
   | "saved"
+  | "saved_untuned"
+  | "replaced"
+  | "replaced_untuned"
   | "no_feel"
   | "partial_feel"
   | "no_comfort"
@@ -161,34 +181,50 @@ export function surveyRatingOf(report: OutcomeReport): SurveyRatingPlan {
   };
 }
 
+export type MergedSurveyEdit =
+  | { ok: true; body: SurveyEdit; replaced: boolean }
+  | { ok: false; reason: "too_many" | "invalid" };
+
 /**
  * The person's whole set of survey answers with this one rating put in, as
- * the edit body `PUT /api/survey` takes, or null when the survey's schema
- * refuses it (more than `MAX_ACCOUNT_MICE` mice, or a stored value the
- * contract no longer knows). Pure.
+ * the edit body `PUT /api/survey` takes. Refused as `too_many` only when the
+ * mouse count is over `MAX_ACCOUNT_MICE`; any other refusal of the survey's
+ * schema (a stored value the contract no longer knows, two `current`
+ * markers) is `invalid`, so the answer never blames the limit for it. Pure.
  */
 export function mergedSurveyEdit(
   stored: StoredAnswers,
   slug: string,
   rating: { satisfaction: number; painPoints: PainPoint[] },
-): SurveyEdit | null {
+): MergedSurveyEdit {
   let replaced = false;
   const ratings = stored.ratings.map((r) => {
-    if (r.slug !== slug) {
-      return {
-        slug: r.slug,
-        satisfaction: r.satisfaction,
-        ...(r.duration === null ? {} : { duration: r.duration }),
-        painPoints: r.painPoints,
-        current: r.isCurrent,
-      };
-    }
+    const kept = {
+      slug: r.slug,
+      satisfaction: r.satisfaction,
+      ...(r.duration === null ? {} : { duration: r.duration }),
+      painPoints: r.painPoints,
+      current: r.isCurrent,
+    };
+    if (r.slug !== slug) return kept;
     replaced = true;
-    // The survey's repeat rule: the new answer's satisfaction and pain points,
-    // no duration (an absent one clears it), the current marker kept.
-    return { slug, ...rating, current: r.isCurrent };
+    // Only what the report answers changes: the satisfaction and the three
+    // size pain points. Weight / thumb / buttons / other, the duration and
+    // the current marker stay. candidate, 未拍板 (2026-12-15).
+    const sizes: readonly PainPoint[] = FEEL_DIMENSIONS;
+    return {
+      ...kept,
+      satisfaction: rating.satisfaction,
+      painPoints: [
+        ...r.painPoints.filter((p) => !sizes.includes(p)),
+        ...rating.painPoints,
+      ],
+    };
   });
   if (!replaced) ratings.push({ slug, ...rating, current: false });
+  if (ratings.length + stored.otherMice.length > MAX_ACCOUNT_MICE) {
+    return { ok: false, reason: "too_many" };
+  }
   const parsed = surveyEditSchema.safeParse({
     mainUse: stored.mainUse,
     feedback: stored.feedback,
@@ -199,7 +235,9 @@ export function mergedSurveyEdit(
       current: m.isCurrent,
     })),
   });
-  return parsed.success ? parsed.data : null;
+  return parsed.success
+    ? { ok: true, body: parsed.data, replaced }
+    : { ok: false, reason: "invalid" };
 }
 
 async function writeSurveyRating(
@@ -212,15 +250,19 @@ async function writeSurveyRating(
   rating: { satisfaction: number; painPoints: PainPoint[] },
 ): Promise<CalibrationStatus> {
   const stored = await survey.readAnswers(userId);
-  const body = mergedSurveyEdit(stored, slug, rating);
-  if (body === null) return "too_many";
+  const merged = mergedSurveyEdit(stored, slug, rating);
+  if (!merged.ok) return merged.reason === "too_many" ? "too_many" : "failed";
+  const { body } = merged;
   const ids = await survey.findMouseIdsBySlug(body.ratings.map((r) => r.slug));
   if (body.ratings.some((r) => !ids.has(r.slug))) return "failed";
   const result = await survey.replaceAnswers(
     userId,
     buildAnswersWrite(body, ids),
   );
-  return result === "no_contribution" ? "needs_survey" : "saved";
+  if (result === "no_contribution") return "needs_survey";
+  const tuned = rating.satisfaction >= FIT_SATISFACTION_MIN;
+  if (merged.replaced) return tuned ? "replaced" : "replaced_untuned";
+  return tuned ? "saved" : "saved_untuned";
 }
 
 // ---- the outcome row ------------------------------------------------------
@@ -243,6 +285,8 @@ export interface StoredOutcome {
   outcome: string;
   comfort: number | null;
   grip: string | null;
+  /** The person's own note, shown back to them only (never to the assistant). */
+  note: string | null;
   createdAt: Date;
 }
 

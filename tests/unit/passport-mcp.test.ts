@@ -1075,6 +1075,9 @@ describe("tools", () => {
         outcome: "留著",
       });
       expect(r.structuredContent.message).toContain("沒有存下來");
+      // Retrying never helps there: it says to reconnect, not "try later".
+      expect(r.structuredContent.message).toContain("重新連接");
+      expect(r.structuredContent.message).not.toContain("稍後");
       expect(loadHand).not.toHaveBeenCalled();
     });
 
@@ -1141,6 +1144,7 @@ describe("tools", () => {
         ["no_comfort", "舒適度"],
         ["too_many", "上限"],
         ["failed", "稍後"],
+        ["failed", "問卷區"],
       ] as const) {
         const r = await callTool(
           "report_outcome",
@@ -1153,6 +1157,33 @@ describe("tools", () => {
         expect(r.structuredContent.stored).toBe(true);
         expect(r.structuredContent.calibrationNote).toContain(words);
       }
+    });
+
+    it("a written rating: a replaced one says so, a low comfort never promises fine-tuning", async () => {
+      const noteOf = async (
+        calibration:
+          "saved" | "saved_untuned" | "replaced" | "replaced_untuned",
+      ) => {
+        const r = await callTool(
+          "report_outcome",
+          { mouse: "G703", outcome: "returned", comfort: 2 },
+          {
+            ...deps(withScan),
+            saveOutcome: saving({ status: "saved", calibration }),
+          },
+        );
+        expect(numbersIn(r.structuredContent)).toEqual([]);
+        return r.structuredContent.calibrationNote as string;
+      };
+      expect(await noteOf("saved")).toContain("微調");
+      expect(await noteOf("saved")).not.toContain("取代");
+      for (const untuned of ["saved_untuned", "replaced_untuned"] as const) {
+        const note = await noteOf(untuned);
+        expect(note).toContain("不用來微調");
+        expect(note).not.toContain("之後會用來微調");
+      }
+      expect(await noteOf("replaced")).toContain("取代");
+      expect(await noteOf("replaced_untuned")).toContain("取代");
     });
 
     it("an unknown name: nothing saved, similar names back", async () => {

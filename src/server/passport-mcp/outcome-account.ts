@@ -18,6 +18,8 @@ export interface OutcomeView {
   outcome: string;
   comfort: number | null;
   grip: string | null;
+  /** The person's own note, drawn as plain text (fixer, 2026-12-15). */
+  note: string | null;
   createdAt: string;
 }
 
@@ -50,6 +52,7 @@ export async function readOutcomesState(
       outcome: r.outcome,
       comfort: r.comfort,
       grip: r.grip,
+      note: r.note,
       createdAt: r.createdAt.toISOString(),
     })),
   };

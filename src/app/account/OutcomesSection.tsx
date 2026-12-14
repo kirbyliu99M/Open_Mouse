@@ -16,7 +16,8 @@ import { formatMonthDay } from "./profile-model";
 /**
  * 「使用回報」 (report_outcome storage; candidate, 未拍板 2026-12-15): what the
  * person reported about a mouse through their AI assistant, one row each
- * (mouse name; outcome, comfort, grip and date; a red 「刪除」 text button),
+ * (mouse name; outcome, comfort, grip and date; the person's own note, as
+ * plain React text, never HTML; a red 「刪除」 text button),
  * in the style of 「已連接的 AI 助理」. Each button is a plain form posting to
  * a server action, so it works before hydration; the page re-renders after.
  * The page draws it only when there is at least one report (or a read error).
@@ -51,6 +52,11 @@ export function OutcomesSection({ state }: { state: OutcomesState }) {
                   <span className="profile-mouse-text">
                     <span className="profile-mouse-name">{row.mouseName}</span>
                     <span className="profile-mouse-meta">{meta}</span>
+                    {row.note !== null && (
+                      <span className="profile-mouse-meta profile-outcome-note">
+                        {row.note}
+                      </span>
+                    )}
                   </span>
                   <form action={action}>
                     <input type="hidden" name="id" value={row.id} />

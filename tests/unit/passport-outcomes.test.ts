@@ -145,11 +145,12 @@ describe("mergedSurveyEdit", () => {
   };
 
   it("adds a new mouse and keeps everything else as it was", () => {
-    const body = mergedSurveyEdit(stored, "c", {
+    const merged = mergedSurveyEdit(stored, "c", {
       satisfaction: 5,
       painPoints: [],
     });
-    expect(body).toEqual({
+    expect(merged.ok && merged.replaced).toBe(false);
+    expect(merged.ok && merged.body).toEqual({
       mainUse: "gaming",
       feedback: "keep me",
       ratings: [
@@ -167,21 +168,44 @@ describe("mergedSurveyEdit", () => {
     });
   });
 
-  it("a mouse already rated: the new stars and pain points, no duration, the current marker kept", () => {
-    const body = mergedSurveyEdit(stored, "a", {
+  it("a mouse already rated: new stars and size pain points; the other pain points, the duration and the current marker kept", () => {
+    const rated: StoredAnswers = {
+      ...stored,
+      ratings: [
+        {
+          ...stored.ratings[0]!,
+          painPoints: ["weight", "length", "buttons"],
+        },
+        stored.ratings[1]!,
+      ],
+    };
+    const merged = mergedSurveyEdit(rated, "a", {
       satisfaction: 5,
       painPoints: ["width"],
     });
+    expect(merged.ok && merged.replaced).toBe(true);
+    const body = merged.ok ? merged.body : null;
     expect(body?.ratings[0]).toEqual({
       slug: "a",
       satisfaction: 5,
-      painPoints: ["width"],
+      duration: "1_to_3_years",
+      painPoints: ["weight", "buttons", "width"],
       current: true,
     });
     expect(body?.ratings).toHaveLength(2);
   });
 
-  it("over the account's limit: null (the survey's schema refuses it)", () => {
+  it("a stored set the survey's schema refuses for another reason (two current markers): invalid, not too_many", () => {
+    const twoCurrent: StoredAnswers = {
+      ...stored,
+      otherMice: [{ brand: "razer", sizeFeel: "small", isCurrent: true }],
+    };
+    expect(
+      mergedSurveyEdit(twoCurrent, "c", { satisfaction: 4, painPoints: [] }),
+    ).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  it("over the account's limit: too_many", () => {
     const full: StoredAnswers = {
       ...stored,
       ratings: Array.from({ length: 30 }, (_, i) => ({
@@ -195,7 +219,7 @@ describe("mergedSurveyEdit", () => {
     };
     expect(
       mergedSurveyEdit(full, "new", { satisfaction: 4, painPoints: [] }),
-    ).toBeNull();
+    ).toEqual({ ok: false, reason: "too_many" });
   });
 });
 
@@ -375,24 +399,51 @@ describe("saveOutcome with the in-memory survey", () => {
     ]);
   });
 
-  it("a mouse already rated is replaced, one rating per mouse", async () => {
+  it("a mouse already rated: replaced, one rating per mouse, its duration kept, and the answer says replaced", async () => {
     const scanId = await contributed();
-    await saveOutcome(
+    const result = await saveOutcome(
       { outcomes, survey: world.surveyRepo },
       "user-1",
       scanId,
       "mouse-a",
       report({ comfort: 5 }),
     );
+    expect(result).toEqual({ status: "saved", calibration: "replaced" });
     const answers = await world.surveyRepo.readAnswers("user-1");
     expect(answers.ratings).toHaveLength(1);
     expect(answers.ratings[0]).toMatchObject({
       slug: "mouse-a",
       satisfaction: 5,
       painPoints: [],
-      duration: null,
+      duration: "1_to_3_years",
       isCurrent: true,
     });
+  });
+
+  it("a comfort calibration does not read (under 4) is written but marked untuned", async () => {
+    const scanId = await contributed();
+    expect(
+      await saveOutcome(
+        { outcomes, survey: world.surveyRepo },
+        "user-1",
+        scanId,
+        "mouse-b",
+        report({
+          outcome: "returned",
+          comfort: 2,
+          feel: { length: 1, width: 1, height: 0 },
+        }),
+      ),
+    ).toEqual({ status: "saved", calibration: "saved_untuned" });
+    expect(
+      await saveOutcome(
+        { outcomes, survey: world.surveyRepo },
+        "user-1",
+        scanId,
+        "mouse-a",
+        report({ comfort: 3 }),
+      ),
+    ).toEqual({ status: "saved", calibration: "replaced_untuned" });
   });
 
   it("no survey answered yet: the outcome is kept, the survey is not touched", async () => {
@@ -573,6 +624,8 @@ describe("on a real Postgres (PGlite)", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]!.mouseName).toBe("Brand mouse-a");
     expect(rows.map((r) => r.outcome).sort()).toEqual(["kept", "returned"]);
+    // The note comes back for the owner's 「使用回報」 row (fixer, 2026-12-15).
+    expect(rows.map((r) => r.note).sort()).toEqual(["good", null]);
     expect(await repo.listForUser("user-2")).toEqual([]);
 
     // Someone else's id deletes nothing.

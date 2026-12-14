@@ -271,7 +271,9 @@ export const TOOLS = [
     title: "回報使用結果",
     // candidate, 未拍板 (2026-12-15): it now saves (Kirby 2026-12-14 (a), (b)).
     description:
-      "使用者用過（或決定不買）一支滑鼠後回報結果：留著、退貨、還在考慮、沒買，可加舒適度、長寬高的感覺、握法和一句備註。會存到使用者的 Palmate 帳號（連到最近一次掃描），使用者可在「我的檔案」頁查看或刪除。留著或退貨時，如果舒適度和長、寬、高三項感覺都有回答，而且使用者在結果頁填過問卷，感覺也會算進問卷，用來微調之後的結果。名稱對不到滑鼠時不存。",
+      // Fixer 2026-12-15: says the questionnaire answer for that mouse is
+      // replaced, and that low comfort does not fine-tune. candidate, 未拍板 (2026-12-15).
+      "使用者用過（或決定不買）一支滑鼠後回報結果：留著、退貨、還在考慮、沒買，可加舒適度、長寬高的感覺、握法和一句備註。會存到使用者的 Palmate 帳號（連到最近一次掃描），使用者可在「我的檔案」頁查看或刪除。留著或退貨時，如果舒適度和長、寬、高三項感覺都有回答，而且使用者在結果頁填過問卷，舒適度和長寬高感覺也會寫進這支滑鼠的問卷回答（取代之前對它的滿意度和長寬高回答）；舒適度偏低的回答目前不用來微調結果。名稱對不到滑鼠時不存。",
     inputSchema: {
       type: "object",
       properties: {
@@ -391,13 +393,23 @@ const noArgs = z.strictObject({});
  * null: nothing to say (no feel given, or a mouse never held).
  * candidate, 未拍板 (2026-12-15): every sentence.
  */
+// Fixer 2026-12-15: comfort is named (it becomes the survey's satisfaction),
+// a replaced rating says so, and a low comfort does not promise fine-tuning
+// (calibration skips satisfaction under FIT_SATISFACTION_MIN). No digits:
+// the connector output carries no numbers. candidate, 未拍板 (2026-12-15).
+const TUNED = "之後會用來微調結果。";
+const UNTUNED = "舒適度偏低的回答目前不用來微調結果，這筆不會用到。";
 const CALIBRATION_NOTE: Record<CalibrationStatus, string | null> = {
-  saved: "長寬高的感覺也算進你的問卷回答，之後會用來微調結果。",
+  saved: `舒適度和長寬高的感覺也存進了你的問卷回答，${TUNED}`,
+  saved_untuned: `舒適度和長寬高的感覺也存進了你的問卷回答；${UNTUNED}`,
+  replaced: `舒適度和長寬高的感覺已取代你之前對這支滑鼠的問卷回答（滿意度和長寬高），${TUNED}`,
+  replaced_untuned: `舒適度和長寬高的感覺已取代你之前對這支滑鼠的問卷回答（滿意度和長寬高）；${UNTUNED}`,
   needs_survey: "長寬高的感覺沒有算進問卷：要先在結果頁填過一次問卷。",
   partial_feel: "長寬高的感覺沒有算進問卷：長度、寬度、高度三項都要回答。",
   no_comfort: "長寬高的感覺沒有算進問卷：還需要舒適度。",
   too_many: "長寬高的感覺沒有算進問卷：問卷裡的滑鼠已達上限。",
-  failed: "長寬高的感覺這次沒有存進問卷，請稍後再回報一次。",
+  failed:
+    "長寬高的感覺這次沒有存進問卷。可以稍後再回報一次，或到「我的檔案」的問卷區直接修改。",
   not_held: null,
   no_feel: null,
 };
@@ -406,6 +418,10 @@ const CALIBRATION_NOTE: Record<CalibrationStatus, string | null> = {
 const OUTCOME_SAVED =
   "已存到你的 Palmate 帳號，可以在「我的檔案」頁查看或刪除。";
 const OUTCOME_UNAVAILABLE = "目前還不能存檔，這筆回報沒有存下來，請稍後再試。";
+// The legacy signed-link route can never save, so "try later" would mislead.
+// candidate, 未拍板 (2026-12-15).
+const OUTCOME_LEGACY =
+  "這個舊的連接方式不能存回報，這筆回報沒有存下來。請在 AI 助理裡重新連接 Palmate（登入 Palmate 帳號的方式）後再回報。";
 const OUTCOME_NO_SCAN =
   "還沒有手型掃描紀錄，這筆回報沒有存下來：回報要連到一次掃描。";
 const OUTCOME_AMBIGUOUS =
@@ -583,11 +599,12 @@ export async function callTool(
         outcome: OUTCOME_ZH[a.outcome],
       };
       if (!deps.saveOutcome) {
+        // Only the legacy signed-link route leaves it unset.
         return ok({
           ...said,
           stored: false,
           mouse: a.mouse,
-          message: OUTCOME_UNAVAILABLE,
+          message: OUTCOME_LEGACY,
         });
       }
       const hand = await deps.loadHand({});

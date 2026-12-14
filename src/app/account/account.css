@@ -377,6 +377,11 @@
   font-size: 0.8125rem;
   color: var(--text-secondary);
 }
+/* A report's own note (使用回報): long user text wraps, keeps its line breaks. */
+.profile-outcome-note {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
 .profile-current {
   color: var(--accent-text);
   font-weight: 600;

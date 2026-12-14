@@ -37,7 +37,7 @@ export const MIN_AUTO_CALIBRATION_REFERENCES = 2;
 const MAX_AUTO_CALIBRATION_REFERENCES = 8;
 
 /** A rating of at least this many stars says the mouse fit; below it we cannot tell too big from too small. */
-const FIT_SATISFACTION_MIN = 4;
+export const FIT_SATISFACTION_MIN = 4;
 
 /**
  * What the survey keeps about one rating of a catalogue mouse, as far as
