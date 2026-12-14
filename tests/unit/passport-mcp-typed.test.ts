@@ -42,6 +42,7 @@ import {
   TYPED_NOT_SCAN,
   parseTypedHand,
   typedNoteOf,
+  typedSizeSentence,
   typedOwnedScan,
 } from "../../src/server/passport-mcp/typed";
 import { makeEntry, makeFit, makeMeasurements } from "./analysis-fixtures";
@@ -236,9 +237,10 @@ describe("recommend / check_fit with typed sizes", () => {
         },
       });
       const note = (r.structuredContent as { typedNote: string }).typedNote;
-      expect(note).toBe(
-        MANUAL_COPY.resultsNotice("18.5", "8.2") + TYPED_NOT_SCAN,
-      );
+      expect(note).toBe(typedSizeSentence("18.5", "8.2") + TYPED_NOT_SCAN);
+      // One word for the measure in a connector answer (fixer 2026-12-15).
+      expect(note).toContain("掌寬");
+      expect(note).not.toContain("手寬");
       expect(note).toContain("不是用掃描結果");
       expect(note).toContain("不會存檔");
     },
@@ -308,6 +310,12 @@ describe("recommend / check_fit with typed sizes", () => {
         palmWidthMm: 85,
         gripStyle: "palm",
       }),
-    ).toBe(MANUAL_COPY.resultsNotice("19.0", "8.5") + TYPED_NOT_SCAN);
+    ).toBe(typedSizeSentence("19.0", "8.5") + TYPED_NOT_SCAN);
+  });
+
+  it("the typed sentence is the site's manual-entry sentence with 掌寬 for 手寬", () => {
+    expect(typedSizeSentence("18.5", "8.2")).toBe(
+      MANUAL_COPY.resultsNotice("18.5", "8.2").replace("手寬", "掌寬"),
+    );
   });
 });

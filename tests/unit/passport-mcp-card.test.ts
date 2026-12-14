@@ -798,7 +798,7 @@ describe("card hand-type subline (Kirby item 4, 2026-12-14)", () => {
 
 describe("card typed-size line (demo prep 2026-12-15)", () => {
   const NOTE =
-    "依你輸入的手長 18.5 公分、手寬 8.2 公分估算；掌長為估計值。這次不是用掃描結果，輸入的數字也不會存檔。";
+    "依你輸入的手長 18.5 公分、掌寬 8.2 公分估算；掌長為估計值。這次不是用掃描結果，輸入的數字也不會存檔。";
 
   it("recommend: the typed note is drawn as a small line above the mice", async () => {
     const c = mountCard();
