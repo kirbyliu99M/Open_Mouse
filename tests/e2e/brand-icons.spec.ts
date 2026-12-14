@@ -96,8 +96,6 @@ test.describe("brand icons and share preview", () => {
   }) => {
     await page.goto("/");
 
-    // The home page's share title is its own <title> (SEO foundation,
-    // 2026-10-28); the site name stays in og:site_name.
     expect(await metaContent(page, "property", "og:title")).toBe(en.homeTitle);
     expect(await metaContent(page, "property", "og:site_name")).toBe(SITE_NAME);
     expect(await metaContent(page, "property", "og:type")).toBe("website");

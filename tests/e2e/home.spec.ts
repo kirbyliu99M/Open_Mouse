@@ -35,7 +35,6 @@ test("home shows the headline, the story's three parts and the CTA destinations"
   // two elements.
   for (const region of ["home-hero", "home-final"]) {
     const scope = page.getByTestId(region);
-    // An English visitor gets the /en URLs (SEO foundation, 2026-10-28).
     await expect(
       scope.getByRole("link", { name: "Scan my hand" }),
     ).toHaveAttribute("href", "/en/scan/easy");

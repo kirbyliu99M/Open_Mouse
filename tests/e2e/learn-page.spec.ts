@@ -52,8 +52,8 @@ test.describe("/learn information page", () => {
     // name, and the step badges 1 to 6 are the order of the steps (they are
     // aria-hidden but still in innerText, so they are taken out of a clone
     // first). Every other digit fails. textContent also covers the sentences
-    // that are visually hidden on a wide screen. The JSON-LD <script> (dates,
-    // positions; SEO 2026-10-28) is data for crawlers, not page text.
+    // that are visually hidden on a wide screen. The JSON-LD <script> is
+    // crawler data, not page text.
     const text = (
       await page.locator("main").evaluate((main) => {
         const clone = main.cloneNode(true) as HTMLElement;

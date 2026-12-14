@@ -14,9 +14,8 @@ const DESKTOP = { width: 1440, height: 900 };
 
 /**
  * The nine links in the order the footer lays them out: href and visible name.
- * Compare mice, Guides and FAQ came with the SEO pages (2026-10-28), and an
- * English visitor gets the /en URLs. The Cookie settings button shows only
- * when GA4 is configured, which the e2e server is not.
+ * The Cookie settings button shows only when GA4 is configured, which the e2e
+ * server is not.
  */
 const LINKS: readonly (readonly [href: string, name: string])[] = [
   ["/en/scan/easy", "Scan"],
@@ -228,7 +227,7 @@ test.describe("the site footer, in English", () => {
     expect(Math.abs(mice!.y - privacy!.y)).toBeLessThan(1);
     expect(Math.abs(scan!.x - learn!.x)).toBeLessThan(1);
     expect(Math.abs(scan!.x - guides!.x)).toBeLessThan(1);
-    // The Project row is lower than both columns (Product is the longer one).
+    // The Project row is lower than both columns.
     expect(github!.y).toBeGreaterThan(guides!.y + guides!.height);
     expect(github!.y).toBeGreaterThan(privacy!.y + privacy!.height);
     // Touch rows are at least 44 px high.

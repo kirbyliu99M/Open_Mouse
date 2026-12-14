@@ -151,8 +151,6 @@ test.describe("switching language, from a zh-TW browser", () => {
   }) => {
     const problems = watchConsole(page);
     await page.goto("/how-it-works");
-    // /how-it-works has its own description (per-page metadata, SEO
-    // foundation 2026-10-28), not the site's.
     const description = page.locator('meta[name="description"]');
     await expect(description).toHaveAttribute("content", pageMetaZh.howItWorks);
     await page
