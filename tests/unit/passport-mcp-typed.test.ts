@@ -30,17 +30,24 @@ import type {
 } from "../../src/server/catalogue/seed-rows";
 import { loadOwnedFit, scoreOwnedHand } from "../../src/server/fit/core";
 import { listedOnly } from "../../src/server/fit/listed";
+import { zhTW as ANSWERS_COPY } from "../../src/lib/copy/scan-answers";
 import {
   TOOLS,
   callTool,
+  handleMessage,
   type HandRecord,
   type PassportDeps,
 } from "../../src/server/passport-mcp/protocol";
 import {
-  TYPED_BOTH_NEEDED,
-  TYPED_GRIP_NEEDED,
+  GRIP_CHOICES,
+  GRIP_UNSURE,
+  LENGTH_ASK,
+  TYPED_FLOW,
   TYPED_NOT_SCAN,
+  TYPED_OFFER,
+  WIDTH_ASK,
   parseTypedHand,
+  typedMissing,
   typedNoteOf,
   typedSizeSentence,
   typedOwnedScan,
@@ -81,22 +88,57 @@ describe("parseTypedHand", () => {
     ).toMatchObject({ status: "ok", typed: { hand: "left" } });
   });
 
-  it("one value alone is an error", () => {
+  it("one value alone is an error that names the missing one", () => {
     expect(parseTypedHand({ handLengthMm: 185, grip: "claw" })).toEqual({
       status: "error",
-      message: TYPED_BOTH_NEEDED,
+      message: typedMissing(["width"]),
     });
     expect(parseTypedHand({ palmWidthMm: 82, grip: "claw" })).toEqual({
       status: "error",
-      message: TYPED_BOTH_NEEDED,
+      message: typedMissing(["length"]),
     });
   });
 
   it("a grip is required, as on the site (an estimated palm says nothing about grip)", () => {
     expect(parseTypedHand({ handLengthMm: 185, palmWidthMm: 82 })).toEqual({
       status: "error",
-      message: TYPED_GRIP_NEEDED,
+      message: typedMissing(["grip"]),
     });
+  });
+
+  it("everything missing goes into one message, so the assistant asks once", () => {
+    expect(parseTypedHand({ handLengthMm: 185 })).toEqual({
+      status: "error",
+      message: typedMissing(["width", "grip"]),
+    });
+    const m = typedMissing(["width", "grip"]);
+    expect(m).toContain("還缺掌寬、握法");
+    expect(m).toContain(WIDTH_ASK);
+    expect(m).toContain(GRIP_CHOICES);
+    expect(m).toContain("公分換成整數 mm");
+    expect(m).toContain(GRIP_UNSURE);
+    // Grip alone: no centimetre hint, the unsure rule, never a guess.
+    const g = typedMissing(["grip"]);
+    expect(g).not.toContain("公分");
+    expect(g).toContain("start_scan");
+    expect(g).toContain("不要替他選");
+    expect(typedMissing(["length"])).not.toContain(GRIP_UNSURE);
+  });
+
+  it("centimetres passed as mm get a message that says to multiply by ten", () => {
+    const r = parseTypedHand({
+      handLengthMm: 18.5,
+      palmWidthMm: 8.2,
+      grip: "claw",
+    });
+    expect(r.status === "error" && r.message).toContain("乘以 10");
+    const w = parseTypedHand({
+      handLengthMm: 185,
+      palmWidthMm: 8.2,
+      grip: "claw",
+    });
+    expect(w.status === "error" && w.message).toContain("掌寬要在");
+    expect(w.status === "error" && w.message).toContain("乘以 10");
   });
 
   it("the site's manual-entry limits, range then width / length band", () => {
@@ -120,6 +162,7 @@ describe("parseTypedHand", () => {
       grip: "claw",
     });
     expect(narrow.status === "error" && narrow.message).toContain("185 mm");
+    expect(narrow.status === "error" && narrow.message).toContain("start_scan");
   });
 });
 
@@ -317,5 +360,69 @@ describe("recommend / check_fit with typed sizes", () => {
     expect(typedSizeSentence("18.5", "8.2")).toBe(
       MANUAL_COPY.resultsNotice("18.5", "8.2").replace("手寬", "掌寬"),
     );
+  });
+});
+
+describe("the typed-size conversation flow (Kirby 2026-12-15, 「可以設計一下流程」)", () => {
+  it("asks with the site's own measuring and grip words", () => {
+    expect(LENGTH_ASK).toBe(`手長（${MANUAL_COPY.lengthHelp}）`);
+    expect(WIDTH_ASK).toContain(MANUAL_COPY.widthHelp);
+    expect(GRIP_CHOICES).toBe(
+      (["palm", "claw", "fingertip"] as const)
+        .map(
+          (g) =>
+            `${g} ${ANSWERS_COPY.grip[g].name}（${ANSWERS_COPY.grip[g].hint}）`,
+        )
+        .join("、"),
+    );
+  });
+
+  it("the server instructions carry the flow, and offer typed sizes beside the scan", async () => {
+    const reply = (await handleMessage(
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+      { loadHand: async () => null, siteOrigin: ORIGIN },
+    )) as { result: { instructions: string } };
+    const text = reply.result.instructions;
+    expect(text).toContain(TYPED_FLOW);
+    expect(text).toContain("給使用者兩個選擇");
+    for (const part of [LENGTH_ASK, WIDTH_ASK, GRIP_CHOICES, GRIP_UNSURE])
+      expect(TYPED_FLOW).toContain(part);
+    expect(TYPED_FLOW).toContain("用左手握滑鼠的人，請他說一聲");
+    expect(TYPED_FLOW).toContain("hand 不填當右手");
+    expect(TYPED_FLOW).toContain("typedNote");
+    // The block stays short (it rides along on every connection).
+    expect(text.length).toBeLessThan(1000);
+  });
+
+  it("no scan: the hand tools offer typed sizes beside the scan link", async () => {
+    for (const [name, args] of [
+      ["get_hand_profile", {}],
+      ["recommend", {}],
+      ["check_fit", { mouse: "G703" }],
+    ] as const) {
+      const r = await callTool(name, args, {
+        loadHand: async () => null,
+        siteOrigin: ORIGIN,
+      });
+      expect(r.structuredContent).toMatchObject({
+        hasProfile: false,
+        orTyped: TYPED_OFFER,
+      });
+    }
+    // Constant copy, no digits (hard rule 2 style).
+    expect(TYPED_OFFER).not.toMatch(/\d/);
+  });
+
+  it("the grip field describes each grip and says it is required with typed sizes", () => {
+    for (const name of ["recommend", "check_fit"] as const) {
+      const grip = (
+        TOOLS.find((t) => t.name === name)!.inputSchema.properties as Record<
+          string,
+          { description: string }
+        >
+      ).grip;
+      expect(grip.description).toContain(GRIP_CHOICES);
+      expect(grip.description).toContain("一定要給");
+    }
   });
 });

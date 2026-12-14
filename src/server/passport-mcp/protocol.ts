@@ -37,7 +37,14 @@ import {
   buildRecommendation,
   type ScanFacts,
 } from "./present";
-import { parseTypedHand, typedNoteOf, type TypedHand } from "./typed";
+import {
+  GRIP_CHOICES,
+  TYPED_FLOW,
+  TYPED_OFFER,
+  parseTypedHand,
+  typedNoteOf,
+  type TypedHand,
+} from "./typed";
 import { commentText } from "../../lib/contracts/survey";
 import {
   OUTCOMES,
@@ -64,11 +71,13 @@ const INSTRUCTIONS = [
   "Palmate 手型護照：讀取使用者在 Palmate 網站掃描的手型，估算哪些滑鼠合手。",
   "回覆一律用繁體中文（台灣）。結果是依手型的估算，不是購買建議；使用者現在的滑鼠若已合手，請直接說不必換。",
   "不要自行推算或補上滑鼠尺寸、分數；只轉述工具給的分級與理由。",
-  "還沒有掃描時，用 start_scan 給使用者掃描連結，並提醒先在手機上用同一個 Google 帳號登入 Palmate 再掃描，否則讀不到結果。",
-  // Demo prep: typed sizes, and the user's
-  // own AI researching non-size merits (see `RESEARCH_GUIDANCE`).
+  // Builder T 2026-12-15: no scan offers two ways, the scan or typed sizes.
   // candidate, 未拍板 (2026-12-15)
-  "使用者沒有掃描、但自己用尺量過手長與掌寬時，可以把數字（mm）和握法傳給 recommend 或 check_fit；只用在這一次，不會存檔。回覆時說明是依輸入的尺寸估算，不是掃描。",
+  "還沒有掃描時，給使用者兩個選擇：用 start_scan 取得掃描連結（提醒先在手機上用同一個 Google 帳號登入 Palmate 再掃描，否則讀不到結果），或直接說出自己量的手長、掌寬和握法，先估算一次。",
+  // Demo prep: typed sizes (the flow, `TYPED_FLOW`, Builder T), and the
+  // user's own AI researching non-size merits (see `RESEARCH_GUIDANCE`).
+  // candidate, 未拍板 (2026-12-15)
+  TYPED_FLOW,
   RESEARCH_GUIDANCE,
 ].join("\n");
 
@@ -152,11 +161,12 @@ const CARD_META = {
   "ui/resourceUri": PASSPORT_CARD_URI,
 } as const;
 
+// Builder T 2026-12-15: the scan's grip-page hints, and required with typed
+// sizes. candidate, 未拍板 (2026-12-15).
 const gripJson = {
   type: "string",
   enum: [...GRIP_STYLES],
-  description:
-    "握法：palm 趴握、claw 抓握、fingertip 指握。不填就用掃描時的答案或推估。",
+  description: `握法：${GRIP_CHOICES}。不填就用掃描時的答案或推估；用輸入的手長、掌寬時一定要給。`,
 } as const;
 
 /**
@@ -174,27 +184,28 @@ const recommendGripJson = {
  * 未拍板). The limits are the site's manual-entry limits (`MANUAL_ENTRY`);
  * `parseTypedHand` checks them again, with the width / length band.
  */
-// candidate, 未拍板 (2026-12-15): every description and limit below.
+// candidate, 未拍板 (2026-12-15): every description and limit below
+// (Builder T 2026-12-15: centimetre conversion, left hand only when said).
 const typedJson = {
   handLengthMm: {
     type: "number",
     minimum: MANUAL_ENTRY.handLengthRangeMm.min,
     maximum: MANUAL_ENTRY.handLengthRangeMm.max,
     description:
-      "選填：使用者自己用尺量的手長（mm，手腕橫紋到中指指尖）。和 palmWidthMm、grip 一起給時，改用這組數字估算，不用掃描結果；不會存檔。",
+      "選填：使用者自己用尺量的手長（mm，手腕橫紋到中指指尖；公分請乘以 10 換成整數 mm）。和 palmWidthMm、grip 一起給時，改用這組數字估算，不用掃描結果；不會存檔。",
   },
   palmWidthMm: {
     type: "number",
     minimum: MANUAL_ENTRY.handWidthRangeMm.min,
     maximum: MANUAL_ENTRY.handWidthRangeMm.max,
     description:
-      "選填：使用者自己量的掌寬（mm，四指根部關節處，手掌最寬的地方）。要和 handLengthMm 一起給。",
+      "選填：使用者自己量的掌寬（mm，四指根部關節處，手掌最寬的地方；公分請乘以 10）。要和 handLengthMm、grip 一起給。",
   },
   hand: {
     type: "string",
     enum: ["left", "right"],
     description:
-      "選填，只在給了手長與掌寬時使用：left 左手、right 右手，不填當右手。",
+      "選填，只在給了手長與掌寬時使用：使用者說用左手握滑鼠才給 left，不填當右手。",
   },
 } as const;
 
@@ -205,7 +216,8 @@ export const TOOLS = [
     description:
       // 2026-12-14 (Kirby item 4), candidate (未拍板): the label is the
       // mouse type for the grip, not a grade of the hand.
-      "讀取使用者最近一次在 Palmate 掃描的手型：適合你的滑鼠型（依握法推算，例：中型滑鼠・抓握・寬身）、手長與掌寬（mm）、掃描日期。沒有掃描時回傳掃描連結。",
+      // Builder T: last sentence names the typed-size way in. candidate, 未拍板 (2026-12-15).
+      "讀取使用者最近一次在 Palmate 掃描的手型：適合你的滑鼠型（依握法推算，例：中型滑鼠・抓握・寬身）、手長與掌寬（mm）、掃描日期。沒有掃描時回傳掃描連結，也說明可以改用自己量的尺寸。",
     inputSchema: {
       type: "object",
       properties: {},
@@ -218,9 +230,9 @@ export const TOOLS = [
     name: "recommend",
     title: "推薦合手的滑鼠",
     description:
-      // 2026-12-14, candidate (未拍板); typed-size sentence:
-      // candidate, 未拍板 (2026-12-15).
-      "依使用者的手型列出最合手的滑鼠：名稱、分級、合手理由、要注意的地方（含小提醒）、同款殼的其他版本。換握法，適合的滑鼠型也可能跟著變。沒有掃描時，也可以用使用者自己量的手長、掌寬和握法估算。不回傳滑鼠尺寸或分數。",
+      // 2026-12-14, candidate (未拍板); typed-size sentence (reworded by
+      // Builder T): candidate, 未拍板 (2026-12-15).
+      "依使用者的手型列出最合手的滑鼠：名稱、分級、合手理由、要注意的地方（含小提醒）、同款殼的其他版本。換握法，適合的滑鼠型也可能跟著變。沒有掃描、或使用者想用自己量的數字時，可以給手長、掌寬和握法（三項都要）估算。不回傳滑鼠尺寸或分數。",
     inputSchema: {
       type: "object",
       properties: {
@@ -252,9 +264,9 @@ export const TOOLS = [
     name: "check_fit",
     title: "檢查一支滑鼠合不合手",
     description:
-      // 2026-12-14, candidate (未拍板); typed-size sentence:
-      // candidate, 未拍板 (2026-12-15).
-      "檢查使用者點名的一支滑鼠（例如正在考慮的、或現在用的）合不合手：分級、理由與要注意的地方（含小提醒）；不太適合時給替代款；找不到時列出相近名稱。沒有掃描時，也可以用使用者自己量的手長、掌寬和握法估算。",
+      // 2026-12-14, candidate (未拍板); typed-size sentence (reworded by
+      // Builder T): candidate, 未拍板 (2026-12-15).
+      "檢查使用者點名的一支滑鼠（例如正在考慮的、或現在用的）合不合手：分級、理由與要注意的地方（含小提醒）；不太適合時給替代款；找不到時列出相近名稱。沒有掃描、或使用者想用自己量的數字時，可以給手長、掌寬和握法（三項都要）估算。",
     inputSchema: {
       type: "object",
       properties: {
@@ -482,11 +494,13 @@ function scanLink(deps: PassportDeps) {
   };
 }
 
+/** No scan: the scan link, and the typed sizes as the other way in (`orTyped`, Builder T 2026-12-15, candidate). */
 function noProfile(deps: PassportDeps) {
   return {
     hasProfile: false as const,
     message: "還沒有手型掃描紀錄。",
     scan: scanLink(deps),
+    orTyped: TYPED_OFFER,
   };
 }
 

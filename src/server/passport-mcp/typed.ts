@@ -13,11 +13,13 @@
  * The connector's sign-in still decides who may call; typed values never
  * replace it.
  */
-import type { GripStyle } from "../../lib/contracts/fit";
+import { GRIP_STYLES, type GripStyle } from "../../lib/contracts/fit";
 import {
   estimatePalmLengthMm,
   MANUAL_ENTRY,
 } from "../../lib/contracts/measurement";
+import { zhTW as MANUAL_ZH } from "../../lib/copy/manualEntry";
+import { zhTW as ANSWERS_ZH } from "../../lib/copy/scan-answers";
 import {
   formatCentimetres,
   widthRangeForLength,
@@ -48,31 +50,96 @@ export type TypedParse =
 const L = MANUAL_ENTRY.handLengthRangeMm;
 const W = MANUAL_ENTRY.handWidthRangeMm;
 
-// Tool error texts, zh-TW; candidate, 未拍板 (2026-12-15). The numbers are the
-// contract's own limits on a HAND (never a mouse value).
-export const TYPED_BOTH_NEEDED =
-  "手長和掌寬要一起給（mm），或兩個都不給、改用掃描結果。";
-export const TYPED_GRIP_NEEDED =
-  "用輸入的尺寸估算時，請一併給握法 grip（palm 趴握、claw 抓握、fingertip 指握）：掌長只能用平均比例估計，推估不出握法。";
+// Tool error texts, zh-TW; candidate, 未拍板 (2026-12-15). Each one tells
+// the assistant what to ask next (Kirby 2026-12-15, 「可以設計一下流程」;
+// the flow is in `TYPED_FLOW`). The measuring and grip words are the site's
+// own (manual-entry sheet, the scan's grip page), read, never copied. The
+// numbers are the contract's own limits on a HAND (never a mouse value).
+
+/** 「手長（用尺量：手腕橫紋到中指指尖）」: the site's manual-entry help line. */
+export const LENGTH_ASK = `手長（${MANUAL_ZH.lengthHelp}）`;
+/** 「掌寬（用尺量：四指根部關節處，手掌最寬的地方）」. */
+export const WIDTH_ASK = `掌寬（${MANUAL_ZH.widthHelp}）`;
+/** 「palm 趴握（整個手掌貼在滑鼠上）、claw 抓握（…）、fingertip 指握（…）」: the scan's grip page. */
+export const GRIP_CHOICES = GRIP_STYLES.map(
+  (g) => `${g} ${ANSWERS_ZH.grip[g].name}（${ANSWERS_ZH.grip[g].hint}）`,
+).join("、");
+/** What to do when the person cannot name a grip: ask once more, then the scan; never pick. */
+export const GRIP_UNSURE =
+  "說不出握法時，再描述一次三種握法，請他選最像平常的；還是不確定，就建議改用掃描（start_scan，掃描能從手的比例推估握法），不要替他選。";
+
+export type TypedPart = "length" | "width" | "grip";
+const PART_NAME: Record<TypedPart, string> = {
+  length: "手長",
+  width: "掌寬",
+  grip: "握法",
+};
+const PART_ASK: Record<TypedPart, string> = {
+  length: LENGTH_ASK,
+  width: WIDTH_ASK,
+  grip: `平常怎麼握滑鼠：${GRIP_CHOICES}`,
+};
+
+/**
+ * Typed sizes given but something missing: everything missing in one
+ * message, so the assistant asks once.
+ */
+export function typedMissing(parts: readonly TypedPart[]): string {
+  const sizes = parts.includes("length") || parts.includes("width");
+  return [
+    `還缺${parts.map((p) => PART_NAME[p]).join("、")}，這次沒有估算。`,
+    `請一次問使用者：${parts.map((p) => PART_ASK[p]).join("；")}。`,
+    sizes ? "公分換成整數 mm（乘以 10）。" : "",
+    parts.includes("grip") ? GRIP_UNSURE : "",
+    "問到後，連同已經有的數字再呼叫一次。",
+  ].join("");
+}
+const CM_HINT =
+  "如果使用者給的是公分，換成 mm（乘以 10）再呼叫；不是的話，請他再量一次。";
 export const typedLengthRange = () =>
-  `手長請給 ${L.min} 到 ${L.max} mm（手腕橫紋到中指指尖）。`;
+  `手長要在 ${L.min} 到 ${L.max} mm 之間（手腕橫紋到中指指尖）。${CM_HINT}`;
 export const typedWidthRange = () =>
-  `掌寬請給 ${W.min} 到 ${W.max} mm（四指根部關節處，手掌最寬的地方）。`;
+  `掌寬要在 ${W.min} 到 ${W.max} mm 之間（四指根部關節處，手掌最寬的地方）。${CM_HINT}`;
 export const typedWidthForLength = (len: number, min: number, max: number) =>
-  `手長 ${len} mm 時，掌寬要在 ${min} 到 ${max} mm 之間，請再量一次。`;
+  `手長 ${len} mm 時，掌寬要在 ${min} 到 ${max} mm 之間。請使用者再量一次掌寬（四指根部關節處，手掌最寬的地方）和手長；量不準時，建議改用掃描（start_scan）。`;
+
+/**
+ * The typed-size flow for the server instructions (Kirby 2026-12-15,
+ * 「可以設計一下流程」): when to offer it, what to ask in one turn, what to
+ * do when the grip is unknown, what to say in the answer. Kept to three
+ * sentences. candidate, 未拍板 (2026-12-15).
+ */
+export const TYPED_FLOW = [
+  `改用輸入的尺寸時（沒有掃描，或使用者想用自己量的數字），一次問齊三件事：${LENGTH_ASK}；${WIDTH_ASK}；握法是 ${GRIP_CHOICES} 哪一種。用左手握滑鼠的人，請他說一聲。`,
+  `公分換成整數 mm，連同 grip 傳給 recommend 或 check_fit；hand 不填當右手。${GRIP_UNSURE}`,
+  "回覆時照 typedNote 說明：依輸入的尺寸估算、掌長是估計值、數字不會存檔。",
+].join("");
+
+/**
+ * Beside the scan link when there is no scan (`noProfile` in protocol.ts):
+ * the typed sizes are the other way in. candidate, 未拍板 (2026-12-15).
+ */
+export const TYPED_OFFER =
+  "不想掃描的話，也可以請使用者說出自己量的手長、掌寬和握法，用 recommend 或 check_fit 先估算一次；數字不會存檔。";
 
 /**
  * The typed pair, checked the way the site's form checks it (range, then the
  * width / length band), after rounding to whole mm (the form's resolution).
- * Neither value: `none` (the stored scan is used). One of them, or no grip, or
- * a value out of range: `error` with a sentence the assistant can pass on.
+ * Neither value: `none` (the stored scan is used). Something missing (one
+ * size, or the grip), or a value out of range: `error` saying what to ask
+ * the person next.
  */
 export function parseTypedHand(args: TypedArgs): TypedParse {
   const hasLength = args.handLengthMm !== undefined;
   const hasWidth = args.palmWidthMm !== undefined;
   if (!hasLength && !hasWidth) return { status: "none" };
-  if (!hasLength || !hasWidth)
-    return { status: "error", message: TYPED_BOTH_NEEDED };
+  const missing: TypedPart[] = [];
+  if (!hasLength) missing.push("length");
+  if (!hasWidth) missing.push("width");
+  if (!args.grip) missing.push("grip");
+  // `!args.grip` is already in `missing`; repeated so the grip narrows.
+  if (missing.length > 0 || !args.grip)
+    return { status: "error", message: typedMissing(missing) };
   const length = Math.round(args.handLengthMm as number);
   const width = Math.round(args.palmWidthMm as number);
   if (!Number.isFinite(length) || length < L.min || length > L.max)
@@ -88,7 +155,6 @@ export function parseTypedHand(args: TypedArgs): TypedParse {
         : typedWidthRange(),
     };
   }
-  if (!args.grip) return { status: "error", message: TYPED_GRIP_NEEDED };
   return {
     status: "ok",
     typed: {
