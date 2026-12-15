@@ -210,10 +210,14 @@ describe("present", () => {
       ORIGIN,
     );
     expect(scanned.measurementsNote).toBe(SCAN_MEASUREMENTS_NOTE);
-    expect(SCAN_MEASUREMENTS_NOTE).toContain("掃描量的");
+    expect(SCAN_MEASUREMENTS_NOTE).toContain("掌寬是掃描量的");
     expect(SCAN_MEASUREMENTS_NOTE).toContain("比用尺量的小");
-    expect(SCAN_MEASUREMENTS_NOTE).toContain("palmWidthMm");
     expect(SCAN_MEASUREMENTS_NOTE).not.toMatch(/\d/);
+    // The card draws it for the person: no parameter or tool names, and the
+    // hand length is not called a scan number (a `user-length` scan's length
+    // is the person's ruler number). Fix round 2026-12-15.
+    expect(SCAN_MEASUREMENTS_NOTE).not.toMatch(/[A-Za-z]/);
+    expect(SCAN_MEASUREMENTS_NOTE).not.toContain("手長");
     const typed = buildHandProfile(
       record.fit,
       record.measurements,

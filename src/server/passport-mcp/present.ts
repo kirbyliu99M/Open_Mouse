@@ -39,6 +39,7 @@ import type {
 } from "../../lib/contracts/fit";
 import type { HandMeasurements } from "../../lib/contracts/measurement";
 import { zhTW as BAND_COPY } from "../../lib/copy/fit-bands";
+import { zhTW as ADDITIONS_COPY } from "../../lib/copy/results-additions";
 import { RESULTS_PAGE_COPY } from "../../lib/copy/results-page";
 import { zhTW as SCREENS_COPY } from "../../lib/copy/results-screens";
 import type { FitBand } from "../../lib/contracts/fit-bands";
@@ -71,15 +72,19 @@ export const HAND_TYPE_KICKER = HAND_COPY.handKicker;
 export const HAND_TYPE_NOTE = HAND_COPY.handTypeNote;
 
 /**
- * Next to a real scan's `measurementsMm` (option A, Kirby 2026-12-15): these
- * are scan numbers, and the scan's 掌寬 (landmarks 5-17, joint centres) is
- * smaller than a ruler width, so they are not typed sizes. Constant copy, no
- * digit. A typed (manual-entry) profile gets null: its numbers are the ruler
- * numbers the person typed, and `typedByHand` already says so.
- * candidate, 未拍板 (2026-12-15).
+ * Next to a real scan's `measurementsMm` (option A, Kirby 2026-12-15): the
+ * scan's 掌寬 (landmarks 5-17, joint centres) is smaller than a ruler width.
+ * The MCP Apps card draws it under the hand rows, so it is written for the
+ * person (the copyable passport's line, one source): no parameter names. The
+ * "don't send these back as typed sizes" rule for the model lives in the
+ * server instructions (`SCAN_NOT_TYPED`), the `palmWidthMm` description and
+ * the width errors (`SCAN_WIDTH_HINT`). Only the width is called a scan
+ * number: a `user-length` scan's hand length is the person's ruler number.
+ * Constant copy, no digit. A typed (manual-entry) profile gets null: its
+ * numbers are the ruler numbers the person typed, and `typedByHand` already
+ * says so. candidate, 未拍板 (2026-12-15).
  */
-export const SCAN_MEASUREMENTS_NOTE =
-  "這是掃描量的數字：掌寬是食指到小指根部關節中心的距離，比用尺量的小。不要當成 handLengthMm、palmWidthMm 傳給 recommend 或 check_fit；有掃描時不填尺寸就好。";
+export const SCAN_MEASUREMENTS_NOTE = ADDITIONS_COPY.passport.scanNote;
 
 /** A scan older than this is flagged for a re-scan. Candidate, 未拍板. */
 export const RESCAN_AFTER_DAYS = 180;

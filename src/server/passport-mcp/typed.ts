@@ -104,7 +104,7 @@ const CM_HINT =
  * sent back as a typed size. candidate, 未拍板 (2026-12-15).
  */
 export const SCAN_WIDTH_HINT =
-  "如果這個數字來自 Palmate 的掃描或手型護照，請改用尺量的掌寬，或不填尺寸、直接用掃描結果。";
+  "如果這個數字來自 Palmate 的掃描或手型護照，請使用者用尺量掌寬，或不填尺寸，用掃描結果。";
 export const typedLengthRange = () =>
   `手長要在 ${L.min} 到 ${L.max} mm 之間（手腕橫紋到中指指尖）。${CM_HINT}`;
 // candidate, 未拍板 (2026-12-15): `SCAN_WIDTH_HINT` added to both width errors.
@@ -117,10 +117,13 @@ export const typedWidthForLength = (len: number, min: number, max: number) =>
  * First sentence of `TYPED_FLOW` (option A, Kirby 2026-12-15): with a scan,
  * call the tools without sizes, and never send the scan's (or a pasted
  * passport's) numbers back as typed sizes; those are for ruler numbers only.
- * candidate, 未拍板 (2026-12-15).
+ * Only a scan's palm width is called a scan number, and only when the profile
+ * is not typed (`typedByHand`) or the passport carries 掃描日期: a typed
+ * profile's numbers are ruler numbers, and so is a `user-length` scan's hand
+ * length. candidate, 未拍板 (2026-12-15).
  */
 export const SCAN_NOT_TYPED =
-  "有掃描時直接用掃描結果，呼叫工具不填尺寸。get_hand_profile 或貼上的 Palmate 手型護照裡的手長、掌寬是掃描量的，不要當成 handLengthMm、palmWidthMm 傳回去；這兩欄只填使用者自己用尺量的數字。";
+  "有掃描時，呼叫工具不填尺寸。get_hand_profile 的 typedByHand 不是 true 時，或貼上的 Palmate 手型護照寫著掃描日期時，裡面的掌寬是掃描量的，比用尺量的小；手長、掌寬都不要當成 handLengthMm、palmWidthMm 傳回去。這兩欄只填使用者自己用尺量的數字。";
 
 /**
  * The typed-size flow for the server instructions (Kirby 2026-12-15,
@@ -131,7 +134,8 @@ export const SCAN_NOT_TYPED =
  */
 export const TYPED_FLOW = [
   SCAN_NOT_TYPED,
-  `改用輸入的尺寸時（沒有掃描，或使用者想用自己量的數字），一次問齊三件事：${LENGTH_ASK}；${WIDTH_ASK}；${PART_ASK.grip}。用左手握滑鼠的人，請他說一聲。`,
+  // candidate, 未拍板 (2026-12-15): 「用尺量的數字」, one term with `SCAN_NOT_TYPED`.
+  `改用輸入的尺寸時（沒有掃描，或使用者想用尺量的數字），一次問齊三件事：${LENGTH_ASK}；${WIDTH_ASK}；${PART_ASK.grip}。用左手握滑鼠的人，請他說一聲。`,
   `公分換成整數 mm，連同 grip 傳給 recommend 或 check_fit；hand 不填當右手。${GRIP_UNSURE}`,
   "回覆時照 typedNote 說明：依輸入的尺寸估算、掌長是估計值、數字不會存檔。",
 ].join("");

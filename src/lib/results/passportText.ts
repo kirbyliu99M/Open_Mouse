@@ -13,11 +13,12 @@
  * it above the list. Typed sizes (manual entry) get the date line
  * 「輸入日期」 and a line saying they were typed, not scanned, as the results
  * page's manual-entry notice and the connector's `typedByHand` do. A scan
- * gets a line under the hand line instead, saying the numbers are scan
- * numbers and the palm width is smaller than a ruler width, and the line for
- * the AI says not to type them in again as measured sizes (option A, Kirby
- * 2026-12-15; candidate, 未拍板): typed sizes in an assistant mean a ruler
- * width, which the engine scales down.
+ * gets a line under the hand line instead, saying the palm width is a scan
+ * number, smaller than a ruler width (the length is not called one: a
+ * `user-length` scan's length is the person's ruler number), and the line for
+ * the AI says not to type the numbers in again as ruler numbers (option A,
+ * Kirby 2026-12-15; candidate, 未拍板): typed sizes in an assistant mean a
+ * ruler width, which the engine scales down.
  *
  * Numbers: the only millimetres are the person's own hand length and palm
  * width (engine scale, rounded to whole mm as the connector does), plus the
@@ -134,7 +135,7 @@ export function buildPassportText({
     ].join(copy.separator),
   );
   // Option A (Kirby 2026-12-15; candidate, 未拍板): typed sizes say they
-  // were typed; scan numbers say they are not ruler sizes.
+  // were typed; a scan says its palm width is not a ruler width.
   lines.push(typedByHand ? copy.typedNote : copy.scanNote);
   if (fit.handType) {
     const t = fit.handType;

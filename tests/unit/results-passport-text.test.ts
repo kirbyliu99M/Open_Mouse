@@ -137,9 +137,13 @@ describe("buildPassportText", () => {
   // marked as scan numbers, and the AI is told not to type them in again.
   it("a scan: marks the hand numbers as scan numbers, in zh and en", () => {
     const out = text();
-    expect(zhTW.passport.scanNote).toContain("掃描量的");
+    expect(zhTW.passport.scanNote).toContain("掌寬是掃描量的");
     expect(zhTW.passport.scanNote).toContain("比用尺量的小");
-    expect(zhTW.passport.aiScanNote).toContain("不是用尺量的");
+    // Only the width is called a scan number: a `user-length` scan's hand
+    // length is the person's own ruler number (fix round 2026-12-15).
+    expect(zhTW.passport.scanNote).not.toContain("手長");
+    expect(en.passport.scanNote).not.toMatch(/hand length/i);
+    expect(zhTW.passport.aiScanNote).toContain("用尺量的數字");
     expect(out.split("\n").at(-1)).toBe(
       zhTW.passport.aiNote + zhTW.passport.aiScanNote,
     );
@@ -149,7 +153,7 @@ describe("buildPassportText", () => {
     expect(enOut.split("\n").at(-1)).toBe(
       `${en.passport.aiNote} ${en.passport.aiScanNote}`,
     );
-    expect(en.passport.aiScanNote).toContain("not ruler sizes");
+    expect(en.passport.aiScanNote).toContain("ruler measurements");
   });
 
   it("says the grip was estimated when the person did not state one", () => {

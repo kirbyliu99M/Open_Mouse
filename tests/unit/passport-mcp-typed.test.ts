@@ -435,6 +435,10 @@ describe("the typed-size conversation flow (Kirby 2026-12-15, 「可以設計一
       "handLengthMm",
       "palmWidthMm",
       "尺量",
+      // Fix round 2026-12-15: the scan claim is conditional (a typed
+      // profile's numbers are ruler numbers).
+      "typedByHand",
+      "掃描日期",
     ])
       expect(SCAN_NOT_TYPED).toContain(part);
     // The block stays short (it rides along on every connection).

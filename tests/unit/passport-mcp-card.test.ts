@@ -828,6 +828,11 @@ describe("card scan-numbers note (2026-12-15)", () => {
     expect(line?.className).toBe("sm");
     const dl = c.app.find((e) => e.tagName === "dl")[0]!;
     expect(all.indexOf(line!)).toBeGreaterThan(all.indexOf(dl));
+    // Written for the person, not the model: no tool or parameter names
+    // anywhere on the profile card (fix round 2026-12-15).
+    expect(c.app.textContent).not.toMatch(
+      /handLengthMm|palmWidthMm|recommend|check_fit/,
+    );
   });
 
   it("typed sizes: no note", async () => {

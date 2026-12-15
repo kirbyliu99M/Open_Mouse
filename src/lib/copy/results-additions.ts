@@ -41,8 +41,10 @@ export interface PassportCopy {
   /** Under the hand line when the sizes were typed in. */
   typedNote: string;
   /**
-   * Under the hand line for a scan (option A, Kirby 2026-12-15): the numbers
-   * are scan numbers, and the scan's palm width is smaller than a ruler width.
+   * Under the hand line for a scan (option A, Kirby 2026-12-15): the palm
+   * width is a scan number, smaller than a ruler width. Only the width is
+   * called a scan number: a `user-length` scan's hand length is the person's
+   * own ruler number. Also the connector's `measurementsNote` (zh).
    */
   scanNote: string;
   hand: Record<"left" | "right", string>;
@@ -65,7 +67,7 @@ export interface PassportCopy {
   aiNote: string;
   /**
    * Added to the last line for a scan (option A, Kirby 2026-12-15): the hand
-   * numbers are not ruler sizes and are not to be typed in again.
+   * numbers are not to be typed in again as ruler numbers.
    */
   aiScanNote: string;
 }
@@ -108,9 +110,8 @@ export const zhTW: ResultsAdditionsCopy = {
     // candidate, 未拍板 (2026-12-15): typed sizes (fixer).
     enteredOn: (date) => `輸入日期：${date}`,
     typedNote: "尺寸是使用者自己輸入的，不是掃描；掌長為估計值。",
-    // candidate, 未拍板 (2026-12-15): option A, scan numbers are not ruler sizes.
-    scanNote:
-      "手長、掌寬是掃描量的；掌寬是食指到小指根部關節中心的距離，比用尺量的小。",
+    // candidate, 未拍板 (2026-12-15): option A, the scan's palm width is not a ruler width.
+    scanNote: "掌寬是掃描量的，指食指到小指根部關節中心的距離，比用尺量的小。",
     hand: { left: "左手", right: "右手" },
     handLength: (mm) => `手長 ${mm} mm`,
     palmWidth: (mm) => `掌寬 ${mm} mm`,
@@ -126,8 +127,7 @@ export const zhTW: ResultsAdditionsCopy = {
     aiNote:
       "給 AI：你可以上網查這些滑鼠尺寸以外的優缺點（感測器、重量、微動、電池、軟體、評測），但請和 Palmate 的尺寸判斷分開寫並附來源，不要因此改動上面的排序與分級。",
     // candidate, 未拍板 (2026-12-15): option A.
-    aiScanNote:
-      "上面的手長、掌寬不是用尺量的尺寸，不要當成使用者自己量的尺寸再輸入。",
+    aiScanNote: "上面的手長、掌寬不要當成用尺量的數字再輸入。",
   },
 };
 
@@ -154,9 +154,9 @@ export const en: ResultsAdditionsCopy = {
     enteredOn: (date) => `Entered: ${date}`,
     typedNote:
       "The sizes were typed in by the user, not scanned; palm length is an estimate.",
-    // candidate, 未拍板 (2026-12-15): option A, scan numbers are not ruler sizes.
+    // candidate, 未拍板 (2026-12-15): option A, the scan's palm width is not a ruler width.
     scanNote:
-      "Hand length and palm width are from the scan; palm width is the distance between the centres of the index and little finger base knuckles, smaller than a ruler measurement.",
+      "Palm width is from the scan. It is the distance between the centres of the index and little finger base knuckles, so it is smaller than a ruler measurement.",
     hand: { left: "Left hand", right: "Right hand" },
     handLength: (mm) => `hand length ${mm} mm`,
     palmWidth: (mm) => `palm width ${mm} mm`,
@@ -173,7 +173,7 @@ export const en: ResultsAdditionsCopy = {
       "For the AI: you may look up these mice's other merits (sensor, weight, switches, battery, software, reviews), but keep that separate from Palmate's size judgement, cite sources, and don't change the order or the fit words above.",
     // candidate, 未拍板 (2026-12-15): option A.
     aiScanNote:
-      "The hand length and palm width above are not ruler sizes; don't enter them again as sizes the user measured.",
+      "Don't enter the hand length and palm width above again as ruler measurements.",
   },
 };
 

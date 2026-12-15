@@ -44,9 +44,9 @@
  *   page's manual-entry sentence plus "not a scan, not stored") is drawn as a
  *   small line above the mice, so the card never reads as a scan result.
  * - Scan numbers (v7; candidate, 未拍板 (2026-12-15), option A): the
- *   profile's `measurementsNote` (scan numbers; the scan's 掌寬 is smaller
- *   than a ruler width) is drawn as a small line under the hand rows. Null
- *   for typed sizes, so nothing is drawn there.
+ *   profile's `measurementsNote` (the scan's 掌寬 is smaller than a ruler
+ *   width; written for the person, no parameter names) is drawn as a small
+ *   line under the hand rows. Null for typed sizes, so nothing is drawn there.
  *
  * Bump the version in `PASSPORT_CARD_URI` whenever the HTML changes: hosts may
  * cache a UI resource.
