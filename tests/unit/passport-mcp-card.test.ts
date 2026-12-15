@@ -14,6 +14,7 @@ import {
 import {
   HAND_TYPE_KICKER,
   HAND_TYPE_NOTE,
+  SCAN_MEASUREMENTS_NOTE,
   buildCheckFit,
   buildRecommendation,
 } from "../../src/server/passport-mcp/present";
@@ -232,8 +233,8 @@ describe("card HTML", () => {
     expect(PASSPORT_CARD_URI).toMatch(/^ui:\/\/passport\/card-v\d+\.html$/);
   });
 
-  it("is version 6 (typed-size line, 2026-12-15)", () => {
-    expect(PASSPORT_CARD_URI).toBe("ui://passport/card-v6.html");
+  it("is version 7 (scan-numbers note, 2026-12-15)", () => {
+    expect(PASSPORT_CARD_URI).toBe("ui://passport/card-v7.html");
   });
 
   it("tags watch-outs with the site's own caveat labels", () => {
@@ -793,6 +794,48 @@ describe("card hand-type subline (Kirby item 4, 2026-12-14)", () => {
     const [sub] = c.app.children;
     expect(sub!.textContent).toBe("抓握");
     expect(c.app.textContent).not.toContain(HAND_TYPE_NOTE);
+  });
+});
+
+// Option A (Kirby 2026-12-15; candidate, 未拍板): the profile's scan
+// numbers carry a note; typed sizes carry none.
+describe("card scan-numbers note (2026-12-15)", () => {
+  const profile = (typedByHand: boolean) => ({
+    hasProfile: true,
+    scannedOn: "2026-12-01",
+    daysSinceScan: 12,
+    suggestRescan: false,
+    hand: "右手",
+    handType: "中型滑鼠・抓握・寬身",
+    handTypeKicker: HAND_TYPE_KICKER,
+    handTypeNote: HAND_TYPE_NOTE,
+    grip: { used: "抓握", source: "依手的比例推估" },
+    measurementsMm: { handLength: 190, palmWidth: 66 },
+    measurementsNote: typedByHand ? null : SCAN_MEASUREMENTS_NOTE,
+    typedByHand,
+    note: "估算",
+    scanUrl: `${ISSUER}/scan/easy`,
+  });
+
+  it("a scan: the note is a small line after the hand rows", async () => {
+    const c = mountCard();
+    await c.initialize();
+    await c.toolResult(asToolResult(profile(false)));
+    const all = c.app.all();
+    const line = c.app.find(
+      (e) => e.tagName === "p" && e.textContent === SCAN_MEASUREMENTS_NOTE,
+    )[0];
+    expect(line?.className).toBe("sm");
+    const dl = c.app.find((e) => e.tagName === "dl")[0]!;
+    expect(all.indexOf(line!)).toBeGreaterThan(all.indexOf(dl));
+  });
+
+  it("typed sizes: no note", async () => {
+    const c = mountCard();
+    await c.initialize();
+    await c.toolResult(asToolResult(profile(true)));
+    expect(c.app.textContent).not.toContain(SCAN_MEASUREMENTS_NOTE);
+    expect(c.app.textContent).toContain("（手動輸入）");
   });
 });
 

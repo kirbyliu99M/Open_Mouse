@@ -25,8 +25,9 @@
  * by the model too: `bandKey`, `image` (absolute URL of the main shell's
  * photo on a fixed origin), `whyKeys` / `watchOutKeys` (index-aligned
  * sub-score labels), `watchOutLevels` (index-aligned "strong" / "mild"),
- * `handTypeKicker` / `handTypeNote` (constant copy next to the hand type) and
- * the profile's `scanUrl`.
+ * `handTypeKicker` / `handTypeNote` (constant copy next to the hand type),
+ * the profile's `measurementsNote` (constant copy, or null for typed sizes)
+ * and the profile's `scanUrl`.
  */
 import mouseMediaFile from "../../data/mouse-media.json";
 import type {
@@ -68,6 +69,17 @@ export const HAND_TYPE_KICKER = HAND_COPY.handKicker;
  * (Kirby item 4, 2026-12-14; candidate, 未拍板).
  */
 export const HAND_TYPE_NOTE = HAND_COPY.handTypeNote;
+
+/**
+ * Next to a real scan's `measurementsMm` (option A, Kirby 2026-12-15): these
+ * are scan numbers, and the scan's 掌寬 (landmarks 5-17, joint centres) is
+ * smaller than a ruler width, so they are not typed sizes. Constant copy, no
+ * digit. A typed (manual-entry) profile gets null: its numbers are the ruler
+ * numbers the person typed, and `typedByHand` already says so.
+ * candidate, 未拍板 (2026-12-15).
+ */
+export const SCAN_MEASUREMENTS_NOTE =
+  "這是掃描量的數字：掌寬是食指到小指根部關節中心的距離，比用尺量的小。不要當成 handLengthMm、palmWidthMm 傳給 recommend 或 check_fit；有掃描時不填尺寸就好。";
 
 /** A scan older than this is flagged for a re-scan. Candidate, 未拍板. */
 export const RESCAN_AFTER_DAYS = 180;
@@ -175,6 +187,7 @@ export function buildHandProfile(
     ),
   );
   const handType = handTypeLabelZh(fit);
+  const typedByHand = scan.calibrationMethod === "manual-entry";
   return {
     hasProfile: true as const,
     scannedOn: taipeiDate(scan.scannedAt),
@@ -195,7 +208,8 @@ export function buildHandProfile(
       handLength: Math.round(measurements.handLengthMm),
       palmWidth: Math.round(measurements.palmWidthMm),
     },
-    typedByHand: scan.calibrationMethod === "manual-entry",
+    measurementsNote: typedByHand ? null : SCAN_MEASUREMENTS_NOTE,
+    typedByHand,
     note: BAND_COPY.provisional,
     /** For the MCP Apps card's re-scan button (spec 5.3; candidate). */
     scanUrl: `${siteOrigin}/scan/easy`,

@@ -43,12 +43,16 @@
  *   `check_fit` scored sizes the person typed, its `typedNote` (the results
  *   page's manual-entry sentence plus "not a scan, not stored") is drawn as a
  *   small line above the mice, so the card never reads as a scan result.
+ * - Scan numbers (v7; candidate, 未拍板 (2026-12-15), option A): the
+ *   profile's `measurementsNote` (scan numbers; the scan's 掌寬 is smaller
+ *   than a ruler width) is drawn as a small line under the hand rows. Null
+ *   for typed sizes, so nothing is drawn there.
  *
  * Bump the version in `PASSPORT_CARD_URI` whenever the HTML changes: hosts may
  * cache a UI resource.
  */
 
-export const PASSPORT_CARD_URI = "ui://passport/card-v6.html";
+export const PASSPORT_CARD_URI = "ui://passport/card-v7.html";
 export const PASSPORT_CARD_MIME = "text/html;profile=mcp-app";
 /** MCP Apps spec version the card speaks in `ui/initialize`. */
 export const CARD_PROTOCOL_VERSION = "2026-01-26";
@@ -193,6 +197,7 @@ function mmText(v){return typeof v==="number"&&isFinite(v)?v+" mm":null}
 row(T.len,mmText(mm.handLength));row(T.pw,mmText(mm.palmWidth));
 if(o(sc.grip)&&str(sc.grip.used))row(T.grip,sc.grip.used+(str(sc.grip.source)?"（"+sc.grip.source+"）":""));
 row(T.hand,sc.hand);if(str(sc.scannedOn))row(T.date,sc.scannedOn+(sc.typedByHand===true?T.typed:""));
+foot(sc.measurementsNote);
 if(sc.suggestRescan===true)el("p",null,T.rescanHint,app);
 link(app,T.rescan,sc.scanUrl,sc.suggestRescan===true?"btn":"lk");foot(sc.note)}
 function scan(s,title){kind.textContent=T.kScan;el("h2",null,str(title)?title:T.scanTitle,app);

@@ -129,7 +129,27 @@ describe("buildPassportText", () => {
     expect(lines[2]).toBe(
       "右手｜手長 187 mm｜掌寬 84 mm｜抓握（使用者自己選的）",
     );
-    expect(lines[3]).toBe("適合你的滑鼠型：中型滑鼠・抓握・寬身");
+    expect(lines[3]).toBe(zhTW.passport.scanNote);
+    expect(lines[4]).toBe("適合你的滑鼠型：中型滑鼠・抓握・寬身");
+  });
+
+  // Option A (Kirby 2026-12-15; candidate, 未拍板): a scan's numbers are
+  // marked as scan numbers, and the AI is told not to type them in again.
+  it("a scan: marks the hand numbers as scan numbers, in zh and en", () => {
+    const out = text();
+    expect(zhTW.passport.scanNote).toContain("掃描量的");
+    expect(zhTW.passport.scanNote).toContain("比用尺量的小");
+    expect(zhTW.passport.aiScanNote).toContain("不是用尺量的");
+    expect(out.split("\n").at(-1)).toBe(
+      zhTW.passport.aiNote + zhTW.passport.aiScanNote,
+    );
+    const enOut = text(MIXED, "en");
+    expect(enOut.split("\n")[3]).toBe(en.passport.scanNote);
+    expect(en.passport.scanNote).toContain("smaller than a ruler");
+    expect(enOut.split("\n").at(-1)).toBe(
+      `${en.passport.aiNote} ${en.passport.aiScanNote}`,
+    );
+    expect(en.passport.aiScanNote).toContain("not ruler sizes");
   });
 
   it("says the grip was estimated when the person did not state one", () => {
@@ -173,6 +193,10 @@ describe("buildPassportText", () => {
     expect(lines[1]).toBe("輸入日期：2026-12-15");
     expect(lines[3]).toBe(zhTW.passport.typedNote);
     expect(out).not.toContain("掃描日期");
+    // Typed sizes are ruler sizes: no scan mark, the plain line for the AI.
+    expect(out).not.toContain(zhTW.passport.scanNote);
+    expect(out).not.toContain(zhTW.passport.aiScanNote);
+    expect(lines.at(-1)).toBe(zhTW.passport.aiNote);
     expect(zhTW.passport.typedNote).toContain("掌長為估計值");
     const enOut = buildPassportText({
       fit: MIXED,
@@ -182,6 +206,8 @@ describe("buildPassportText", () => {
       language: "en",
     });
     expect(enOut).toContain(en.passport.typedNote);
+    expect(enOut).not.toContain(en.passport.scanNote);
+    expect(enOut).not.toContain(en.passport.aiScanNote);
     expect(enOut).toContain("Entered: 2026-12-15");
     expect(enOut).not.toMatch(/[㐀-鿿]/);
   });
@@ -189,7 +215,7 @@ describe("buildPassportText", () => {
   it("ends with the provisional note and the line for the AI", () => {
     const lines = text().split("\n");
     expect(lines.at(-2)).toBe(zhBands.provisional);
-    expect(lines.at(-1)).toBe(zhTW.passport.aiNote);
+    expect(lines.at(-1)).toBe(zhTW.passport.aiNote + zhTW.passport.aiScanNote);
   });
 
   it("writes English with the English tables and no Chinese", () => {

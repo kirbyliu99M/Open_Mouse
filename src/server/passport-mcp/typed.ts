@@ -96,20 +96,41 @@ export function typedMissing(parts: readonly TypedPart[]): string {
 }
 const CM_HINT =
   "如果使用者給的是公分，換成 mm（乘以 10）再呼叫；不是的話，請他再量一次。";
+/**
+ * Option A (Kirby 2026-12-15): the scan's 掌寬 is the distance between the
+ * knuckle joint centres (landmarks 5-17), 10-20 mm under a ruler width, but
+ * a typed width means a ruler width. One clause for the palmWidthMm
+ * description and both width errors, so a scan or passport number is not
+ * sent back as a typed size. candidate, 未拍板 (2026-12-15).
+ */
+export const SCAN_WIDTH_HINT =
+  "如果這個數字來自 Palmate 的掃描或手型護照，請改用尺量的掌寬，或不填尺寸、直接用掃描結果。";
 export const typedLengthRange = () =>
   `手長要在 ${L.min} 到 ${L.max} mm 之間（手腕橫紋到中指指尖）。${CM_HINT}`;
+// candidate, 未拍板 (2026-12-15): `SCAN_WIDTH_HINT` added to both width errors.
 export const typedWidthRange = () =>
-  `掌寬要在 ${W.min} 到 ${W.max} mm 之間（四指根部關節處，手掌最寬的地方）。${CM_HINT}`;
+  `掌寬要在 ${W.min} 到 ${W.max} mm 之間（四指根部關節處，手掌最寬的地方）。${CM_HINT}${SCAN_WIDTH_HINT}`;
 export const typedWidthForLength = (len: number, min: number, max: number) =>
-  `手長 ${len} mm 時，掌寬要在 ${min} 到 ${max} mm 之間。請使用者再量一次掌寬（四指根部關節處，手掌最寬的地方）和手長；量不準時，建議改用掃描（start_scan）。`;
+  `手長 ${len} mm 時，掌寬要在 ${min} 到 ${max} mm 之間。請使用者再量一次掌寬（四指根部關節處，手掌最寬的地方）和手長；量不準時，建議改用掃描（start_scan）。${SCAN_WIDTH_HINT}`;
+
+/**
+ * First sentence of `TYPED_FLOW` (option A, Kirby 2026-12-15): with a scan,
+ * call the tools without sizes, and never send the scan's (or a pasted
+ * passport's) numbers back as typed sizes; those are for ruler numbers only.
+ * candidate, 未拍板 (2026-12-15).
+ */
+export const SCAN_NOT_TYPED =
+  "有掃描時直接用掃描結果，呼叫工具不填尺寸。get_hand_profile 或貼上的 Palmate 手型護照裡的手長、掌寬是掃描量的，不要當成 handLengthMm、palmWidthMm 傳回去；這兩欄只填使用者自己用尺量的數字。";
 
 /**
  * The typed-size flow for the server instructions (Kirby 2026-12-15,
- * 「可以設計一下流程」): when to offer it, what to ask in one turn, what to
- * do when the grip is unknown, what to say in the answer. Kept to three
- * sentences. candidate, 未拍板 (2026-12-15).
+ * 「可以設計一下流程」): scan numbers are not typed sizes (`SCAN_NOT_TYPED`),
+ * when to offer typed sizes, what to ask in one turn, what to do when the
+ * grip is unknown, what to say in the answer. Kept short.
+ * candidate, 未拍板 (2026-12-15).
  */
 export const TYPED_FLOW = [
+  SCAN_NOT_TYPED,
   `改用輸入的尺寸時（沒有掃描，或使用者想用自己量的數字），一次問齊三件事：${LENGTH_ASK}；${WIDTH_ASK}；${PART_ASK.grip}。用左手握滑鼠的人，請他說一聲。`,
   `公分換成整數 mm，連同 grip 傳給 recommend 或 check_fit；hand 不填當右手。${GRIP_UNSURE}`,
   "回覆時照 typedNote 說明：依輸入的尺寸估算、掌長是估計值、數字不會存檔。",

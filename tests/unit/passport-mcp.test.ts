@@ -18,6 +18,7 @@ import {
   presentEntry,
   RESEARCH_GUIDANCE,
   RESEARCH_HINT,
+  SCAN_MEASUREMENTS_NOTE,
   scoresHiddenNoteOf,
   SINGLE_COVERAGE_NOTE,
   similarNames,
@@ -196,6 +197,32 @@ describe("present", () => {
     expect(p.suggestRescan).toBe(false);
     expect(p.typedByHand).toBe(false);
     expect(p.scanUrl).toBe(`${ORIGIN}/scan/easy`);
+  });
+
+  // Option A (Kirby 2026-12-15; candidate, 未拍板): a scan's numbers are
+  // marked as scan numbers, not typed sizes; typed sizes get no note.
+  it("profile: a scan carries the scan-numbers note; typed sizes none", () => {
+    const scanned = buildHandProfile(
+      record.fit,
+      record.measurements,
+      record.scan,
+      new Date("2026-12-13T04:00:00Z"),
+      ORIGIN,
+    );
+    expect(scanned.measurementsNote).toBe(SCAN_MEASUREMENTS_NOTE);
+    expect(SCAN_MEASUREMENTS_NOTE).toContain("掃描量的");
+    expect(SCAN_MEASUREMENTS_NOTE).toContain("比用尺量的小");
+    expect(SCAN_MEASUREMENTS_NOTE).toContain("palmWidthMm");
+    expect(SCAN_MEASUREMENTS_NOTE).not.toMatch(/\d/);
+    const typed = buildHandProfile(
+      record.fit,
+      record.measurements,
+      { ...record.scan, calibrationMethod: "manual-entry" },
+      new Date("2026-12-13T04:00:00Z"),
+      ORIGIN,
+    );
+    expect(typed.typedByHand).toBe(true);
+    expect(typed.measurementsNote).toBeNull();
   });
 
   it("profile: flags an old scan", () => {
@@ -998,7 +1025,8 @@ describe("tools", () => {
   // 2026-12-15: `researchHint` is constant copy; `typedNote` is null unless the
   // person typed sizes in this very call, and then only repeats them (nothing
   // read from the account). Whether privacy 三.9 should mention typed sizes
-  // is left to Kirby (build notes).
+  // is left to Kirby (build notes). `measurementsNote` (option A, 2026-12-15)
+  // is constant copy (or null), nothing about the person.
   it("tool output keys are the reviewed set (consent list and privacy 三.9 cover them)", async () => {
     const profile = (await callTool("get_hand_profile", {}, deps()))
       .structuredContent;
@@ -1012,6 +1040,7 @@ describe("tools", () => {
         "handTypeNote",
         "hasProfile",
         "measurementsMm",
+        "measurementsNote",
         "note",
         "scanUrl",
         "scannedOn",

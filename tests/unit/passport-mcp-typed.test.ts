@@ -42,6 +42,8 @@ import {
   GRIP_CHOICES,
   GRIP_UNSURE,
   LENGTH_ASK,
+  SCAN_NOT_TYPED,
+  SCAN_WIDTH_HINT,
   TYPED_FLOW,
   TYPED_NOT_SCAN,
   TYPED_OFFER,
@@ -162,6 +164,39 @@ describe("parseTypedHand", () => {
     });
     expect(narrow.status === "error" && narrow.message).toContain("185 mm");
     expect(narrow.status === "error" && narrow.message).toContain("start_scan");
+  });
+
+  // Option A (Kirby 2026-12-15; candidate, 未拍板): a scan width sent back as
+  // a typed width (Kirby's live test: 190 / 65) is told to use a ruler
+  // width or the scan instead; the length error does not mention it.
+  it("both width errors say a Palmate scan or passport number is not a ruler width", () => {
+    const W = MANUAL_ENTRY.handWidthRangeMm;
+    const band = parseTypedHand({
+      handLengthMm: 190,
+      palmWidthMm: 65,
+      grip: "claw",
+    });
+    expect(band.status).toBe("error");
+    expect(band.status === "error" && band.message).toContain(SCAN_WIDTH_HINT);
+    const range = parseTypedHand({
+      handLengthMm: 190,
+      palmWidthMm: W.min - 1,
+      grip: "claw",
+    });
+    expect(range.status === "error" && range.message).toContain(
+      SCAN_WIDTH_HINT,
+    );
+    const length = parseTypedHand({
+      handLengthMm: MANUAL_ENTRY.handLengthRangeMm.max + 1,
+      palmWidthMm: 85,
+      grip: "claw",
+    });
+    expect(length.status === "error" && length.message).not.toContain(
+      SCAN_WIDTH_HINT,
+    );
+    expect(SCAN_WIDTH_HINT).toContain("手型護照");
+    expect(SCAN_WIDTH_HINT).toContain("尺量");
+    expect(SCAN_WIDTH_HINT).not.toMatch(/\d/);
   });
 });
 
@@ -390,6 +425,18 @@ describe("the typed-size conversation flow (Kirby 2026-12-15, 「可以設計一
     expect(TYPED_FLOW).toContain("用左手握滑鼠的人，請他說一聲");
     expect(TYPED_FLOW).toContain("hand 不填當右手");
     expect(TYPED_FLOW).toContain("typedNote");
+    // Option A (2026-12-15): with a scan, no sizes; scan numbers never go
+    // back as typed sizes.
+    expect(TYPED_FLOW.startsWith(SCAN_NOT_TYPED)).toBe(true);
+    for (const part of [
+      "不填尺寸",
+      "get_hand_profile",
+      "手型護照",
+      "handLengthMm",
+      "palmWidthMm",
+      "尺量",
+    ])
+      expect(SCAN_NOT_TYPED).toContain(part);
     // The block stays short (it rides along on every connection).
     expect(text.length).toBeLessThan(1000);
   });
@@ -423,6 +470,19 @@ describe("the typed-size conversation flow (Kirby 2026-12-15, 「可以設計一
       ).grip;
       expect(grip.description).toContain(GRIP_CHOICES);
       expect(grip.description).toContain("一定要給");
+    }
+  });
+
+  it("the palm width field says a scan or passport width is not a typed size", () => {
+    for (const name of ["recommend", "check_fit"] as const) {
+      const width = (
+        TOOLS.find((t) => t.name === name)!.inputSchema.properties as Record<
+          string,
+          { description: string }
+        >
+      ).palmWidthMm;
+      expect(width.description).toContain("用尺量");
+      expect(width.description).toContain(SCAN_WIDTH_HINT);
     }
   });
 });

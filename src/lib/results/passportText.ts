@@ -12,7 +12,12 @@
  * under the picks heading (it says 「下面是最接近的幾支」), as the card draws
  * it above the list. Typed sizes (manual entry) get the date line
  * 「輸入日期」 and a line saying they were typed, not scanned, as the results
- * page's manual-entry notice and the connector's `typedByHand` do.
+ * page's manual-entry notice and the connector's `typedByHand` do. A scan
+ * gets a line under the hand line instead, saying the numbers are scan
+ * numbers and the palm width is smaller than a ruler width, and the line for
+ * the AI says not to type them in again as measured sizes (option A, Kirby
+ * 2026-12-15; candidate, 未拍板): typed sizes in an assistant mean a ruler
+ * width, which the engine scales down.
  *
  * Numbers: the only millimetres are the person's own hand length and palm
  * width (engine scale, rounded to whole mm as the connector does), plus the
@@ -128,7 +133,9 @@ export function buildPassportText({
       ),
     ].join(copy.separator),
   );
-  if (typedByHand) lines.push(copy.typedNote);
+  // Option A (Kirby 2026-12-15; candidate, 未拍板): typed sizes say they
+  // were typed; scan numbers say they are not ruler sizes.
+  lines.push(typedByHand ? copy.typedNote : copy.scanNote);
   if (fit.handType) {
     const t = fit.handType;
     lines.push(
@@ -181,6 +188,12 @@ export function buildPassportText({
     }
   });
 
-  lines.push("", bands.provisional, copy.aiNote);
+  lines.push(
+    "",
+    bands.provisional,
+    typedByHand
+      ? copy.aiNote
+      : copy.joinSentences([copy.aiNote, copy.aiScanNote]),
+  );
   return lines.join("\n");
 }

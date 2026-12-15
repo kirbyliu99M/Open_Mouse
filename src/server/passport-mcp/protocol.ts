@@ -39,6 +39,7 @@ import {
 } from "./present";
 import {
   GRIP_CHOICES,
+  SCAN_WIDTH_HINT,
   TYPED_FLOW,
   TYPED_OFFER,
   parseTypedHand,
@@ -198,8 +199,8 @@ const typedJson = {
     type: "number",
     minimum: MANUAL_ENTRY.handWidthRangeMm.min,
     maximum: MANUAL_ENTRY.handWidthRangeMm.max,
-    description:
-      "選填：使用者自己量的掌寬（mm，四指根部關節處，手掌最寬的地方；公分請乘以 10）。要和 handLengthMm、grip 一起給。",
+    // candidate, 未拍板 (2026-12-15): `SCAN_WIDTH_HINT` added (option A).
+    description: `選填：使用者自己用尺量的掌寬（mm，四指根部關節處，手掌最寬的地方；公分請乘以 10）。要和 handLengthMm、grip 一起給。${SCAN_WIDTH_HINT}`,
   },
   hand: {
     type: "string",
